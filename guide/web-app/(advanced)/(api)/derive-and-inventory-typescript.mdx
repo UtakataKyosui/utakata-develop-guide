@@ -1,0 +1,78 @@
+---
+type: "Reference"
+title: "derive と inventory で Rust の型を集め、TypeScript の型と Zod を生成する"
+description: "GearMesh は derive マクロで型の情報を inventory に登録し、型の一覧を手で書かずに Branded Type と Zod スキーマまで書き出す。"
+tags: ["rust", "proc-macro", "typescript", "zod", "codegen"]
+sources:
+  - id: "derive"
+    resource: "https://github.com/UtakataKyosui/GearMesh/blob/38e61e4e647489b503fad124b345c0b00a1b093d/crates/gear-mesh-derive/src/lib.rs#L72-L73"
+    title: "GearMesh: derive マクロでの登録"
+  - id: "collect"
+    resource: "https://github.com/UtakataKyosui/GearMesh/blob/38e61e4e647489b503fad124b345c0b00a1b093d/crates/gear-mesh/src/inventory_collect.rs"
+    title: "GearMesh: inventory による収集"
+  - id: "backend"
+    resource: "https://github.com/UtakataKyosui/GearMesh/blob/38e61e4e647489b503fad124b345c0b00a1b093d/examples/axum-react/backend/src/main.rs#L18-L39"
+    title: "GearMesh: サンプルの Rust 側"
+  - id: "userid"
+    resource: "https://github.com/UtakataKyosui/GearMesh/blob/38e61e4e647489b503fad124b345c0b00a1b093d/examples/axum-react/frontend/src/types/UserId.ts"
+    title: "GearMesh: 生成された UserId.ts"
+  - id: "request"
+    resource: "https://github.com/UtakataKyosui/GearMesh/blob/38e61e4e647489b503fad124b345c0b00a1b093d/examples/axum-react/frontend/src/types/CreateUserRequest.ts"
+    title: "GearMesh: 生成された CreateUserRequest.ts"
+  - id: "cache"
+    resource: "https://github.com/UtakataKyosui/GearMesh/blob/38e61e4e647489b503fad124b345c0b00a1b093d/crates/gear-mesh/src/cache.rs"
+    title: "GearMesh: 出力キャッシュ"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+Rust と TypeScript で同じ型を二重に書くと、片方だけ直したときに実行時まで気づけない。生成に切り替えても、出力する型の一覧を手で管理すると、今度は一覧への追加を忘れる。GearMesh は、型に `#[derive(GearMesh)]` を付けるだけで生成の対象に入るようにしている。
+
+## どうやっているか
+
+derive マクロが展開するコードに `inventory::submit!` を含め、型の情報を返す関数を登録する[^derive]。生成側は `inventory::collect!` で登録済みの型をまとめて受け取り、1 ファイルか型ごとのファイルに書き出す[^collect]。
+
+Rust 側の定義（サンプルから抜粋）[^backend]。
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, GearMesh)]
+#[gear_mesh(branded)]
+pub struct UserId(pub i32);
+
+#[derive(Debug, Deserialize, GearMesh)]
+pub struct CreateUserRequest {
+    #[validate(length(min = 1, max = 20))]
+    pub name: String,
+    #[validate(email)]
+    pub email: String,
+    #[validate(range(min = 1, max = 100))]
+    pub age: Option<i32>,
+}
+```
+
+生成された TypeScript（抜粋）。newtype は Branded Type になり、`validate` の条件は Zod に移る[^userid][^request]。
+
+```ts
+export type UserId = Brand<number, "UserId">;
+
+export const CreateUserRequestSchema = z.object({
+    name: z.string().min(1).max(20),
+    email: z.string().email(),
+    age: z.number().min(1).max(100).nullable(),
+});
+```
+
+Branded Type にしておくと、ただの `number` や別の ID を `UserId` の引数に渡したときに型エラーになる。出力の SHA-256 を記録するキャッシュもあり、内容の変化を判定できる[^cache]。
+
+## 注意点
+
+- サンプルのサーバーは、起動のたびに `main` の先頭でフロントのディレクトリへ書き出す。配布するバイナリにこの処理を残すと、実行環境に相対パスのファイルを作ろうとするので、生成だけの実行口に分けるほうがよい（推測。GearMesh には別に `gear-mesh` というバイナリもある）。
+- Tauri の IPC だけを型付けするなら、`tauri-specta` を使う[bindings の差分検査](../../../desktop-app/(basics)/generated-bindings-drift-check.mdx)のほうがイベントとコマンドまで扱える。
+
+[^derive]: GearMesh: derive マクロでの登録
+[^collect]: GearMesh: inventory による収集
+[^backend]: GearMesh: サンプルの Rust 側
+[^userid]: GearMesh: 生成された UserId.ts
+[^request]: GearMesh: 生成された CreateUserRequest.ts
+[^cache]: GearMesh: 出力キャッシュ

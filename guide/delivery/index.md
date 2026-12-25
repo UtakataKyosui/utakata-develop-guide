@@ -6,25 +6,42 @@
 
 * [検証から配備までのパイプラインの構成](pipeline-layout.mdx) - 検証コマンドを 1 つにまとめて手元・PR・配備で使い回し、必須チェックを 1 つに集約して、承認したコミットだけを配備する。roadmap-creator と zenn-book-studio を例にする。
 
-## 検証
+## 基礎
 
-* [差分から検査を選ぶときは、分類できない変更を全検査に回す]((checks)/fail-closed-change-detection.mdx) - 変更ファイルで CI の範囲を絞りつつ、未知のファイルや差分の取得失敗では全検査に倒して見落としを防ぐ分類の書き方。
-* [ジョブを差分で間引き、必須チェックは集約ジョブ 1 つにまとめる]((checks)/aggregate-required-check.mdx) - ワークフローは必ず起動させ、変更に関係するジョブだけを動かし、最後の集約ジョブだけをブランチ保護の必須チェックにする構成。
-* [Git のツリーハッシュをキーにして、成功済みの検査を再実行しない]((checks)/reuse-successful-checks.mdx) - 同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。
-* [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く]((checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
+最初に入れる土台。ほかの記事を知らなくても使える。
 
-## 配備と公開
+### 検証
 
-* [CI に通ったコミットそのものを workflow_run でデプロイする]((release)/deploy-verified-commit.mdx) - CI の完了を受けて起動し、検査したコミットの SHA をチェックアウトして、途中で取り消さずに本番へ出すデプロイの組み方。
-* [配布物を空の環境にインストールして確かめ、その現物を公開する]((release)/verify-packed-artifact.mdx) - npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。
-* [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする]((release)/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
+* [差分から検査を選ぶときは、分類できない変更を全検査に回す]((basics)/(checks)/fail-closed-change-detection.mdx) - 変更ファイルで CI の範囲を絞りつつ、未知のファイルや差分の取得失敗では全検査に倒して見落としを防ぐ分類の書き方。
+* [ジョブを差分で間引き、必須チェックは集約ジョブ 1 つにまとめる]((basics)/(checks)/aggregate-required-check.mdx) - ワークフローは必ず起動させ、変更に関係するジョブだけを動かし、最後の集約ジョブだけをブランチ保護の必須チェックにする構成。
 
-## 道具と権限の固定
+### 配備と公開
 
-* [actions.lock で GitHub Actions の依存を固定し、CI で検証する]((pinning)/actions-lockfile.mdx) - gh-actions-lock でワークフローが使う Action を lockfile に固定し、未固定のものがあれば CI を落とす。Dependabot の更新には自動で追従させる。
-* [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する]((pinning)/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
-* [Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない]((pinning)/sync-project-without-checking-out-pr.mdx) - pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。
+* [CI に通ったコミットそのものを workflow_run でデプロイする]((basics)/(release)/deploy-verified-commit.mdx) - CI の完了を受けて起動し、検査したコミットの SHA をチェックアウトして、途中で取り消さずに本番へ出すデプロイの組み方。
 
-## 運用
+### 道具と権限の固定
 
-* [セルフホストのアプリ群を、1 つの Postgres にロールと DB を分けて同居させる]((operations)/self-hosted-apps-on-one-postgres.mdx) - Docker Compose で複数の OSS を動かすとき、Postgres は 1 つにまとめ、初回起動のスクリプトでアプリごとのロールと論理 DB を作る。
+* [actions.lock で GitHub Actions の依存を固定し、CI で検証する]((basics)/(pinning)/actions-lockfile.mdx) - gh-actions-lock でワークフローが使う Action を lockfile に固定し、未固定のものがあれば CI を落とす。Dependabot の更新には自動で追従させる。
+
+## 応用
+
+土台の上に足す手法と、特定の条件や道具が要る手法。
+
+### 検証
+
+* [Git のツリーハッシュをキーにして、成功済みの検査を再実行しない]((advanced)/(checks)/reuse-successful-checks.mdx) - 同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。
+* [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く]((advanced)/(checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
+
+### 配備と公開
+
+* [配布物を空の環境にインストールして確かめ、その現物を公開する]((advanced)/(release)/verify-packed-artifact.mdx) - npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。
+* [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする]((advanced)/(release)/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
+
+### 道具と権限の固定
+
+* [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する]((advanced)/(pinning)/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
+* [Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない]((advanced)/(pinning)/sync-project-without-checking-out-pr.mdx) - pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。
+
+### 運用
+
+* [セルフホストのアプリ群を、1 つの Postgres にロールと DB を分けて同居させる]((advanced)/(operations)/self-hosted-apps-on-one-postgres.mdx) - Docker Compose で複数の OSS を動かすとき、Postgres は 1 つにまとめ、初回起動のスクリプトでアプリごとのロールと論理 DB を作る。

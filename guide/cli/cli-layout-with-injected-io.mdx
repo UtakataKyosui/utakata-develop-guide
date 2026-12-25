@@ -79,7 +79,7 @@ API は値ではなく「作る関数」で渡している。ヘルプや版の�
 
 `filter` は、Issue や PR を追加してよいかを判定するだけで、API を呼ばない。`syncer` が計画を作り、確認のあとに適用する。[^syncer] `--dry-run` は計画までで止めたものなので、別の実装にならない。
 
-→ [計画を見せてから適用する](plan-then-apply.mdx)
+→ [計画を見せてから適用する]((basics)/plan-then-apply.mdx)
 
 設定ファイルは、未知のキーや型の誤りを行と列つきのエラーにする。既定値で続けることはしない。[^readme] 絞り込みの条件を書き間違えたまま動くと、対象外の項目まで追加してしまうためである。
 
@@ -97,7 +97,7 @@ ryoiki は、`src/commands/` にコマンドごとのファイルを置き、`ma
 
 パッケージに分けなくても、「外を呼ぶ場所を 1 つにする」「終了コードを決める場所を 1 つにする」の 2 点は同じである。判定の規則が増えて単独で試したくなったら、gh-pj-synker の形に分ける。
 
-→ [失敗を種類と終了コードで返す](structured-errors-and-exit-codes.mdx)、[外部コマンドを安全に呼ぶ](hardened-subprocess.mdx)、[gh 拡張を配布する](gh-extension-release.mdx)
+→ [失敗を種類と終了コードで返す]((basics)/structured-errors-and-exit-codes.mdx)、[外部コマンドを安全に呼ぶ]((advanced)/hardened-subprocess.mdx)、[gh 拡張を配布する]((basics)/gh-extension-release.mdx)
 
 [^main]: gh-pj-synker main.go
 [^cli]: gh-pj-synker cli.go

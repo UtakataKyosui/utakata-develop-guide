@@ -6,11 +6,7 @@ export default defineMeta({
   pages: [
     "index",
     "cli-layout-with-injected-io",
-    "plan-then-apply",
-    "hardened-subprocess",
-    "rewrite-without-relaxing-policy",
-    "structured-errors-and-exit-codes",
-    "shell-integration-cd",
-    "gh-extension-release",
+    "basics",
+    "advanced",
   ],
 });

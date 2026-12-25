@@ -1,0 +1,86 @@
+---
+type: Playbook
+title: "Stitch で Gemini に画面のたたき台を作らせる"
+description: "Google の Stitch に DESIGN.md と画面ごとの要件を渡し、Gemini に大まかなデザインを作らせる。出力は候補として扱い、色や寸法を書き出してから自分の部品で実装する。"
+tags: ["stitch", "gemini", "design", "react"]
+sources:
+  - id: "announce"
+    resource: "https://developers.googleblog.com/en/stitch-a-new-way-to-design-uis/"
+    title: "Google Developers Blog: Introducing Stitch"
+  - id: "skill"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/.agents/skills/stitch/references/generate-screens.md"
+    title: "symbolinker に入れた Stitch の Skill（画面の生成）"
+  - id: "firebase"
+    resource: "https://github.com/UtakataKyosui/portfolio-on-firebase/blob/12f82a2b8577b03bc71ac195edd90605cdb8d4b2/DESIGN.md"
+    title: "portfolio-on-firebase DESIGN.md"
+  - id: "astro"
+    resource: "https://github.com/UtakataKyosui/astro-portfolio-with-blog/blob/10896cd3e1d9a68ddc5be3dd076c52cb7dcb7f96/DESIGN.md#L190-L222"
+    title: "astro-portfolio-with-blog DESIGN.md（Stitch の手順）"
+  - id: "symbol"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/DESIGN.md"
+    title: "symbolinker DESIGN.md"
+  - id: "tokens"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/frontend/design/stitch/TOKENS.md"
+    title: "loco-wardrowbe Stitch から書き出したトークン"
+  - id: "follow"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/frontend/design/FOLLOWUPS.md"
+    title: "loco-wardrowbe 残タスク"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T18:00:00Z" }
+---
+
+## 何を解決するか
+
+画面の見た目が何もない状態から React を書き始めると、配置も色も実装しながら決めることになり、手戻りが多い。かといって、個人開発で細かいデザインを一から描く時間は取りにくい。
+
+Stitch は、文章や画像から画面のデザインとフロントエンドのコードを作る Google のツールで、Gemini を使っている。[^announce] できるものは大まかだが、見ながら決めるためのたたき台としては足りる。
+
+## どうやっているか
+
+```mermaid
+flowchart TB
+  md["DESIGN.md<br/>配色と画面ごとの要件"] --> st["Stitch（Gemini）"]
+  st --> draft["画面の候補"]
+  draft -->|"直したい点を伝える"| st
+  draft -->|"採用"| tok["色、文字、余白を書き出す"]
+  tok --> impl["自分の部品で実装"]
+```
+
+1. `DESIGN.md` に、配色、雰囲気、画面ごとの要件を書く。`portfolio-on-firebase` は、色の役割と値の表と、URL ごとの UI 要件の表を Stitch への入力にしている[^firebase]
+2. 画面を 1 枚ずつ作らせる。`astro-portfolio-with-blog` は、PC のトップページ、そのスマートフォン版、一覧ページの順に指示文を用意している[^astro]
+3. 出力を見て直す。大枠が合っているなら、作り直すより編集を頼む[^skill]
+4. 採用した画面から色、文字、余白を書き出し、使っている部品で組み直す
+
+雰囲気だけの短い指示でも画面は出るが、並べる内容と順番を書いておくほうが狙いに近づく。`astro-portfolio-with-blog` の指示文は、画面の構成要素に加えて、架空の実績を入れないことや、スマートフォンで横スクロールを出さないことまで指定している。[^astro]
+
+## 実装へ渡す
+
+Stitch の HTML をそのまま使わず、値だけを取り出す。`loco-wardrowbe` は、出力に埋め込まれた Tailwind の設定から色、文字、角丸、余白を `TOKENS.md` に書き出し、5 画面を Lism CSS で実装した。[^tokens][^follow] `symbolinker` は「AI Harness Switcher」というデザインをもとに、shadcn/ui の部品で画面を作っている。[^symbol]
+
+## 使っているリポジトリ
+
+`symbolinker` と `loco-wardrowbe` は、Stitch のデザインをもとに画面を実装している。`portfolio-on-firebase` と `astro-portfolio-with-blog` には、Stitch に渡すための `DESIGN.md` がある。
+
+## 大まかさの補い方
+
+出力をそのまま正解にすると、抜けや食い違いも実装に入る。次のようなことが起きている。
+
+- 配色の説明と画面が食い違う。`symbolinker` では、全体の説明は緑系、実際の画面は水色で、画面のほうを優先すると `DESIGN.md` に書いた[^symbol]
+- 画面がそろわない。`loco-wardrowbe` のカレンダーはダークの設計しかなく、ライトは推定で作った[^follow]
+- 操作の状態やアクセシビリティは保証されない。`astro-portfolio-with-blog` は、キーボード操作や動きを減らす設定をコード側で作り、別に確かめると決めている[^astro]
+
+どちらを優先するかを先に決めておくと迷わない。`astro-portfolio-with-blog` では、動きは要件の Issue、見た目は `DESIGN.md` に従う。[^astro]
+
+## 注意点
+
+- 使われるモデルは変わる。2025 年 5 月の発表では Gemini 2.5 Pro だった[^announce]
+- 要件が固まっていないと、候補を選ぶ基準がない。先に洗い出しておく
+
+→ [OpenSpec と AEL で要件と仕様を洗い出す](../../../harness/(basics)/(verification)/requirements-with-openspec-and-ael.mdx)、[レイヤーと意味トークンで上書きしやすい CSS を保つ](layered-css-with-low-specificity.mdx)、[React で画面を作ってから Tauri でネイティブ化する構成](../../../desktop-app/react-first-tauri-layout.mdx)
+
+[^announce]: Google Developers Blog: Introducing Stitch
+[^skill]: symbolinker に入れた Stitch の Skill（画面の生成）
+[^firebase]: portfolio-on-firebase DESIGN.md
+[^astro]: astro-portfolio-with-blog DESIGN.md（Stitch の手順）
+[^symbol]: symbolinker DESIGN.md
+[^tokens]: loco-wardrowbe Stitch から書き出したトークン
+[^follow]: loco-wardrowbe 残タスク

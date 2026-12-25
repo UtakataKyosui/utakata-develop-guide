@@ -6,9 +6,7 @@ export default defineMeta({
   pages: [
     "index",
     "pipeline-layout",
-    "checks",
-    "release",
-    "pinning",
-    "operations",
+    "basics",
+    "advanced",
   ],
 });

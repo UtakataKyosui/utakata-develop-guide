@@ -73,6 +73,13 @@ ael.Decision("noindex_by_response_header") {
     governs = [ref.component("docs_site")]
 }
 
+ael.Decision("split_basics_and_advanced") {
+    title = "手法を基礎と応用に分ける"
+    statement = "各分類の手法は、最初に入れる土台で単独でも使えるものを basics、土台の上に足すものと特定の条件や道具が要るものを advanced に置く。"
+    rationale = "難しさの違う手法が同じ並びにあると、どこから読めばよいか分からない。"
+    governs = [ref.component("docs_site")]
+}
+
 ael.Decision("concepts_in_mdx") {
     title = "concept を MDX で書く"
     statement = "concept は .mdx で書き、OKF の予約ファイル index.md と log.md だけを .md にする。"
