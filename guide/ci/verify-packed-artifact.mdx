@@ -1,0 +1,65 @@
+---
+type: "Playbook"
+title: "配布物を空の環境にインストールして確かめ、その現物を公開する"
+description: "npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。"
+tags: ["release", "npm", "github-cli", "testing"]
+sources:
+  - id: "verify"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/scripts/verify-packages.sh"
+    title: "zenn-book-studio の verify-packages.sh"
+  - id: "publish"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/publish.yml#L51-L114"
+    title: "zenn-book-studio の publish.yml"
+  - id: "ui-build"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/.github/workflows/quality.yml"
+    title: "Utakata-UI の quality.yml"
+  - id: "dist"
+    resource: "https://github.com/UtakataKyosui/gh-local-repo-cleaner/blob/5e2c9a7552987b5c076c9d1780370cba8765db9a/scripts/verify-distribution.sh"
+    title: "gh-local-repo-cleaner の verify-distribution.sh"
+  - id: "release"
+    resource: "https://github.com/UtakataKyosui/gh-local-repo-cleaner/blob/5e2c9a7552987b5c076c9d1780370cba8765db9a/.github/workflows/release.yml"
+    title: "gh-local-repo-cleaner の release.yml"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+リポジトリの中でテストが通っても、`files` の指定漏れ、`workspace:` の置き換え漏れ、依存の宣言漏れはインストールして初めて分かる。
+
+## npm パッケージ
+
+zenn-book-studio は `pnpm pack` で tarball を作り、空の npm プロジェクトに入れて次を確かめる[^verify]。
+
+- tarball の `package.json` に `workspace:` が残っていない
+- CLI の `--help` が動く
+- 公開している関数を `import` できる
+- サーバーを起動し、画面、JavaScript、PDF の URL が応答する
+
+```bash
+for archive in "$archives"/*/*.tgz; do
+  if [[ "$(tar -xOzf "$archive" package/package.json)" == *'workspace:'* ]]; then
+    echo "workspace: protocol leaked into $archive" >&2
+    exit 1
+  fi
+done
+```
+
+公開のワークフローでは、検査した tarball を保存しておき、`npm publish` にそのファイルを渡す。検査の後でビルドし直さないので、試したものと公開するものが同じになる。公開用のビルドでは、PR や CI が書いた依存キャッシュも復元しない[^publish]。
+
+Utakata-UI も `npm pack` の結果を `verify-react-package.mjs` に渡し、公開される型と SSR を検査している[^ui-build]。
+
+## gh 拡張のバイナリ
+
+gh-local-repo-cleaner は、`HOME` や XDG の各ディレクトリ、`GH_CONFIG_DIR` を一時ディレクトリに向け、Git の設定とトークンの環境変数を外す。`PATH` には `gh` と `git` へのリンクだけを置き、`gh extension install .` で入れて動かす[^dist]。開発機にある Bun がなくても動くことを確かめるためである。
+
+この検査は Linux の x64 と arm64、macOS の arm64 で実行する。リリースの側は、検査のワークフローが作った成果物をダウンロードして SHA256SUMS を付け、`gh release create` に渡す。作り直しはしない[^release]。
+
+## 注意点
+
+手元で同じスクリプトを使うなら、設定ファイルの向き先を先に変えてから実行する。`HOME` を差し替えずにインストールを試すと、普段の `gh` に開発中の拡張が入る。
+
+[^verify]: zenn-book-studio の verify-packages.sh
+[^publish]: zenn-book-studio の publish.yml
+[^ui-build]: Utakata-UI の quality.yml
+[^dist]: gh-local-repo-cleaner の verify-distribution.sh
+[^release]: gh-local-repo-cleaner の release.yml

@@ -1,0 +1,61 @@
+---
+type: "Reference"
+title: "pnpm-workspace.yaml に、依存のインストール時の決まりを書く"
+description: "ビルドスクリプトの許可、公開直後の版を避ける待機期間の例外、推移的依存の最低版を 1 ファイルで管理する書き方。"
+tags: ["pnpm", "supply-chain", "dependencies"]
+sources:
+  - id: "zenn"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/pnpm-workspace.yaml"
+    title: "zenn-book-studio の pnpm-workspace.yaml"
+  - id: "solid"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/pnpm-workspace.yaml"
+    title: "solid-project の pnpm-workspace.yaml"
+  - id: "netz"
+    resource: "https://github.com/UtakataKyosui/Netz/blob/b90da5fceae76dae95d43afe3bbe1b4930faf028/pnpm-workspace.yaml"
+    title: "Netz の pnpm-workspace.yaml"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+npm のパッケージはインストール時に任意のスクリプトを動かせる。公開されたばかりの版に悪意のあるコードが入り、後から取り下げられることもある。どちらも、利用者側の設定で影響を減らせる。
+
+## ビルドスクリプトを 1 つずつ許可する
+
+`allowBuilds` に、スクリプトを動かしてよいものと、止めるものを書く。Netz のコメントによると、pnpm 11 以降は未承認のものがあると `ERR_PNPM_IGNORED_BUILDS` でインストールを止める[^netz]。
+
+```yaml
+allowBuilds:
+  better-sqlite3: false
+  esbuild: true
+  sharp: true
+  workerd: true
+```
+
+これは solid-project の設定である[^solid]。zenn-book-studio は `esbuild`、`sharp`、`workerd` を含む全項目を `false` にしている[^zenn]。`false` と明記すれば、検討したうえで止めたことが次に読む人に伝わる。
+
+## 待機期間の例外は版まで書く
+
+`minimumReleaseAge` は、公開から一定の時間が経つまでその版を入れない設定である。すぐ使いたいものは `minimumReleaseAgeExclude` に並べる。
+
+solid-project は `"@utakatakyosui/huku@0.3.0"` のように版まで指定する。一方で `solid-js` は名前だけで外し、Solid 2.0 の先行版が続く間の一時的な措置で、安定版が出たら消す、とコメントに残している[^solid]。名前だけで外すと以後の版もすべて素通りするので、消す条件を書いておかないと例外が残り続ける。
+
+## 推移的な依存の最低版を上げる
+
+Dependabot が報告した間接的な依存は、`overrides` で範囲を指定して上げる[^zenn]。
+
+```yaml
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.1": ^7.1.1
+  "tar@<8.0.2": ^8.0.2
+```
+
+左側に影響を受ける範囲を書くので、修正済みの版には当たらない。
+
+## 注意点
+
+これらのリポジトリの `pnpm-workspace.yaml` には、例外はあっても `minimumReleaseAge` の値そのものはない。待機期間は pnpm の既定値か、利用者の設定で決まっていると推測している。チームで同じ期間にするなら、値もリポジトリに書く。
+
+[^zenn]: zenn-book-studio の pnpm-workspace.yaml
+[^solid]: solid-project の pnpm-workspace.yaml
+[^netz]: Netz の pnpm-workspace.yaml

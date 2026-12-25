@@ -1,0 +1,71 @@
+---
+type: "Playbook"
+title: "生成物を作り直し、差分が出たら CI を落とす"
+description: "OpenAPI クライアントや Tauri の型定義をコミットしつつ、更新し忘れを CI で見つける方法。未追跡のファイルも検査する。"
+tags: ["code-generation", "openapi", "tauri", "github-actions"]
+sources:
+  - id: "solid"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/.github/workflows/ci.yml#L118-L133"
+    title: "solid-project ci.yml の bindings の検査"
+  - id: "rc-check"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/scripts/check-generated.mjs"
+    title: "roadmap-creator の check-generated.mjs"
+  - id: "rc-pkg"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/package.json"
+    title: "roadmap-creator の package.json"
+  - id: "zenn"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml#L124-L132"
+    title: "zenn-book-studio ci.yml の check:api"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+生成したコードをコミットしておくと、レビューで差分を読め、生成ツールなしでもビルドできる。代わりに、元の定義だけを直して生成し忘れることがある。
+
+## やり方
+
+CI で生成をやり直し、Git の差分があれば落とす。solid-project では `cargo test` が Tauri の型定義も書き出すので、テストの直後に確かめる[^solid]。
+
+```yaml
+- name: Check tauri-specta bindings are up to date
+  run: |
+    git diff --exit-code -- src/bindings.gen.ts || {
+      echo "::error file=src/bindings.gen.ts::Bindings are stale. Run 'cargo test' in src-tauri (or 'pnpm tauri:dev') and commit src/bindings.gen.ts."
+      exit 1
+    }
+```
+
+エラー文に直すためのコマンドを書いているので、落ちた人がワークフローを読まなくても対処できる。
+
+## 新しく増えたファイルも見る
+
+`git diff` は追跡していないファイルを報告しない。API を足して生成ファイルが増えたのに `git add` を忘れた場合は、差分なしで通ってしまう。roadmap-creator は `git ls-files --others` を併用している[^rc-check]。
+
+```js
+execFileSync("git", ["diff", "--exit-code", "HEAD", "--", ...generated], {
+  stdio: "inherit",
+});
+const untracked = execFileSync(
+  "git",
+  ["ls-files", "--others", "--exclude-standard", "--", ...generated],
+  { encoding: "utf8" },
+);
+if (untracked.trim()) throw new Error(`Commit newly generated files:\n${untracked}`);
+```
+
+このスクリプトは、Orval が作る API クライアントと、DB のマイグレーションの両方に使われている[^rc-pkg]。
+
+## 使っているリポジトリ
+
+上の 2 つのほか、zenn-book-studio が `openapi.yaml` から作る Zod スキーマを `check:api` で検査している[^zenn]。
+
+## 注意点
+
+- 生成物を formatter の対象に入れると、生成直後と整形後で差分が出る。solid-project は `*.gen.ts` を整形と lint から外している
+- 生成ツールの版が手元と CI で違うと、元の定義が同じでも差分が出る。lockfile で版を揃える
+
+[^solid]: solid-project ci.yml の bindings の検査
+[^rc-check]: roadmap-creator の check-generated.mjs
+[^rc-pkg]: roadmap-creator の package.json
+[^zenn]: zenn-book-studio ci.yml の check:api

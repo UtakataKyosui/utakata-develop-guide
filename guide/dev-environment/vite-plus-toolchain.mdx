@@ -1,0 +1,84 @@
+---
+type: "Reference"
+title: "Vite+ で lint・整形・型検査・テスト・コミット前検査を 1 つの設定にまとめる"
+description: "vite.config.ts に fmt、lint、staged、test を集め、vp コマンドで動かす構成。型情報つき lint と pre-commit も同じファイルで決める。"
+tags: ["vite-plus", "oxlint", "git-hooks", "pnpm"]
+sources:
+  - id: "template"
+    resource: "https://github.com/UtakataKyosui/vite-plus-my-template/blob/a0247b386029f16124266777d7a3dc4ed7803c89/vite.config.ts"
+    title: "vite-plus-my-template の vite.config.ts"
+  - id: "hook"
+    resource: "https://github.com/UtakataKyosui/vite-plus-my-template/blob/a0247b386029f16124266777d7a3dc4ed7803c89/.vite-hooks/pre-commit"
+    title: "vite-plus-my-template の pre-commit"
+  - id: "solid"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/vite.config.ts#L31-L54"
+    title: "solid-project の vite.config.ts"
+  - id: "rc-ws"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/pnpm-workspace.yaml"
+    title: "roadmap-creator の pnpm-workspace.yaml"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+ESLint、Prettier、Vitest、husky、lint-staged を別々に入れると、設定ファイルと版の組み合わせが増える。Vite+（`vite-plus`）では `vite.config.ts` の 1 ファイルに書ける。
+
+## やり方
+
+vite-plus-my-template の設定から、プラグイン以外の部分を抜粋する[^template]。
+
+```ts
+import { defineConfig, lazyPlugins } from "vite-plus";
+
+const config = defineConfig({
+  staged: {
+    "*": "vp check --fix",
+  },
+  fmt: {},
+  lint: {
+    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
+    rules: { "vite-plus/prefer-vite-plus-imports": "error" },
+    options: { typeAware: true, typeCheck: true },
+  },
+});
+```
+
+- `vp check` が整形、lint、型検査をまとめて行う
+- `typeAware` と `typeCheck` を有効にし、型情報を使う規則も動かす
+- `package.json` の `prepare` に `vp config` を書いてフックを用意し、`.vite-hooks/pre-commit` は `vp staged` の 1 行だけにする[^hook]
+
+## pnpm で Vite の実体を揃える
+
+ほかのプラグインが依存する `vite` も Vite+ のものに向けるため、`pnpm-workspace.yaml` で上書きする[^rc-ws]。
+
+```yaml
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
+overrides:
+  vite@*: "catalog:"
+peerDependencyRules:
+  allowAny:
+    - vite
+  allowedVersions:
+    vite: "*"
+```
+
+`catalog` と `overrides` に分けると、版を書く場所が 1 か所になる。`vite` と `vite-plus` は同時に上げる。
+
+## 警告を残さない
+
+solid-project は、`no-floating-promises` や `await-thenable` などを `error` にしている。警告では `vp check` が失敗せず、気づかないうちに溜まるためだとコメントに書かれている[^solid]。生成ファイルの `*.gen.ts` は、整形と lint の両方から外す。
+
+## 使っているリポジトリ
+
+`staged` と `vp check --fix` の組み合わせは、MyItemAPI、home-item-app、roadmap-creator、solid-project、vite-plus-my-template、vite-plus-supabase-tanstack-start で確かめた。
+
+## 注意点
+
+`peerDependencyRules` で `vite` の版の警告を止めているので、プラグインが対応していない版でも警告は出ない。Vite+ を上げたら、ビルドとテストで確かめる。
+
+[^template]: vite-plus-my-template の vite.config.ts
+[^hook]: vite-plus-my-template の pre-commit
+[^solid]: solid-project の vite.config.ts
+[^rc-ws]: roadmap-creator の pnpm-workspace.yaml

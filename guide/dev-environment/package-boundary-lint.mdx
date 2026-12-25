@@ -1,0 +1,59 @@
+---
+type: "Playbook"
+title: "パッケージの依存の向きを lint で強制する"
+description: "no-restricted-imports をディレクトリごとに切り替え、domain から UI、UI からルーティングやサーバーへの参照を禁止する方法。"
+tags: ["monorepo", "architecture", "oxlint", "typescript"]
+sources:
+  - id: "rc"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/vite.config.ts#L8-L74"
+    title: "roadmap-creator の vite.config.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+モノレポでパッケージを分けても、`import` を 1 行足すだけで向きが逆になる。README に「domain は UI に依存しない」と書いても、レビューで見落とせば崩れる。
+
+## やり方
+
+roadmap-creator は依存を `api-contract ← domain ← ui ← アプリ` の一方向に保つと決め、`lint.overrides` でディレクトリごとに禁止する `import` を変えている[^rc]。次は domain の部分の抜粋である。
+
+```ts
+{
+  files: ["packages/domain/**"],
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          appImports,
+          {
+            regex: "^(react|react-dom|@roadmapper/ui)(/.*)?$",
+            message: "domainは画面に依存しない純粋なロジックに限る。",
+          },
+        ],
+      },
+    ],
+  },
+},
+```
+
+| 対象 | 禁止する参照 |
+| :---- | :---- |
+| `packages/**` | アプリ本体（`@/**`） |
+| `packages/domain/**` | 上に加えて React と `@roadmapper/ui` |
+| `packages/ui/**` | 上の `@/**` に加えて `@tanstack/**` と `void` |
+
+`message` には禁止の理由と、代わりに置く場所を書く。`ui` の規則なら「ルーティング・データ取得・サーバー機能はアプリに置く」と出るので、人もコーディングエージェントも、エラー文だけで直し方が分かる。
+
+## 仕組みの要点
+
+`appImports` を定数にして、どの規則にも入れている。同じファイルに複数の `overrides` が当たると、後ろの設定がルールの設定を丸ごと置き換える、という前提の書き方だと推測している。共通の禁止を後ろの規則に書き忘れると、そのパッケージだけ抜け穴になる。
+
+## 注意点
+
+`no-restricted-imports` が見るのは `import` の文字列なので、相対パスで外に出る参照は、この設定のままでは止まらない。気になるなら `../` で始まるパスの規則も足す。
+
+この検査は `vp check` に含まれ、コミット前と CI の両方で動く。設定の全体は[Vite+ の設定](vite-plus-toolchain.mdx)を参照。
+
+[^rc]: roadmap-creator の vite.config.ts

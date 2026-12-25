@@ -1,0 +1,67 @@
+---
+type: "Reference"
+title: "Nix flake で、言語・DB・配布バイナリの版をまとめて固定する"
+description: "devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。"
+tags: ["nix", "rust", "postgresql", "reproducibility"]
+sources:
+  - id: "flake"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/flake.nix"
+    title: "xqiuc-misky の flake.nix"
+  - id: "ael"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/nix/ael.nix"
+    title: "xqiuc-misky の ael.nix"
+  - id: "pg"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/nix/postgres.nix"
+    title: "xqiuc-misky の postgres.nix"
+  - id: "envrc"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/.envrc"
+    title: "xqiuc-misky の .envrc"
+  - id: "harness"
+    resource: "https://github.com/UtakataKyosui/claude-sdk-harness/blob/ceef8cdfd3839b9b1858ea863625f85c1887a0d6/flake.nix"
+    title: "claude-sdk-harness の flake.nix"
+  - id: "devbox"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/devbox.json"
+    title: "axvern の devbox.json"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Rust、Node.js、Protocol Buffers、PostgreSQL を使うプロジェクトでは、README のとおりに入れても版が人ごとにずれる。
+
+## やり方
+
+xqiuc-misky は `flake.nix` の devShell に全部を入れ、`.envrc` の `use flake` で、direnv を使う人がディレクトリに入ったときに有効になるようにしている[^envrc]。
+
+Rust の版は flake に書かず、`rust-toolchain.toml` から読む。Nix を使わない人の rustup と同じ版になり、flake ではエディター用の部品だけを足す[^flake]。
+
+```nix
+rustToolchain = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
+  extensions = [ "rustfmt" "clippy" "rust-src" "rust-analyzer" ];
+};
+```
+
+## nixpkgs にない CLI を入れる
+
+`nix/ael.nix` は、GitHub Releases のバイナリを OS と CPU ごとの SHA-256 付きで取得する。更新するときは、版とハッシュを一緒に差し替える。macOS では署名を壊さないように `dontStrip = true` を付け、Linux では `autoPatchelfHook` を使う[^ael]。
+
+## Docker なしの開発用 DB
+
+`pg-start` と `pg-stop` という小さなスクリプトを devShell に入れ、リポジトリの中の `.postgres/` にデータを置く。待ち受けは `127.0.0.1` だけで、認証は `trust` にしている[^pg]。ディレクトリを消せば初期状態に戻る。認証なしで接続できるので、開発以外には使わない。
+
+## 小さく始める形
+
+claude-sdk-harness の flake は Node.js だけを入れる[^harness]。axvern は Nix の式を書かずに済む Devbox を使い、moon、pueue、cargo-nextest を `moon@2.5.6` のように版を付けて並べている[^devbox]。追加したいのが nixpkgs にある CLI だけなら、Devbox のほうが書く量が少ない。
+
+## 注意点
+
+xqiuc-misky の flake は Intel の Mac に対応しない。使っている nixpkgs 26.11 でサポートが終わったためだとコメントにある[^flake]。
+
+ここに書いたのは設定を読んだ内容で、シェルの起動は確かめていない。
+
+[^flake]: xqiuc-misky の flake.nix
+[^ael]: xqiuc-misky の ael.nix
+[^pg]: xqiuc-misky の postgres.nix
+[^envrc]: xqiuc-misky の .envrc
+[^harness]: claude-sdk-harness の flake.nix
+[^devbox]: axvern の devbox.json

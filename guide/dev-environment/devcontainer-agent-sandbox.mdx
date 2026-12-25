@@ -1,0 +1,77 @@
+---
+type: "Reference"
+title: "Dev Container をコーディングエージェントの作業場所にする"
+description: "認証情報を名前付きボリュームに分け、権限を落としたコンテナで Claude Code や Codex を動かす構成と、2025 年からの使い方の変化。"
+tags: ["devcontainer", "docker", "coding-agent", "sandbox"]
+sources:
+  - id: "four"
+    resource: "https://github.com/UtakataKyosui/four-day-dev/blob/cb7ce929ba45d18950dc8bef005cdac253b82188/.devcontainer/devcontainer.json"
+    title: "four-day-dev の devcontainer.json"
+  - id: "four-compose"
+    resource: "https://github.com/UtakataKyosui/four-day-dev/blob/cb7ce929ba45d18950dc8bef005cdac253b82188/.devcontainer/docker-compose.yaml"
+    title: "four-day-dev の docker-compose.yaml"
+  - id: "four-docker"
+    resource: "https://github.com/UtakataKyosui/four-day-dev/blob/cb7ce929ba45d18950dc8bef005cdac253b82188/.devcontainer/Dockerfile"
+    title: "four-day-dev の Dockerfile"
+  - id: "blue"
+    resource: "https://github.com/UtakataKyosui/blueflare/blob/a643bfd81a1c74a4e553a17e4bb1a732298a6623/.devcontainer/docker-compose.yaml"
+    title: "blueflare の docker-compose.yaml"
+  - id: "tauri"
+    resource: "https://github.com/UtakataKyosui/Tauri-DevContainer/blob/91599338f8745abfe3095e514a76e37003d6349e/.devcontainer/Dockerfile"
+    title: "Tauri-DevContainer の Dockerfile"
+  - id: "tauri2"
+    resource: "https://github.com/UtakataKyosui/Tauri-DevContainer-Rust-Only/blob/686082a87b392c8b632db0ac640ffe1c382e48b1/.devcontainer/devcontainer.json"
+    title: "Tauri-DevContainer-Rust-Only の devcontainer.json"
+  - id: "rc"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.devcontainer/devcontainer.json"
+    title: "roadmap-creator の devcontainer.json"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+コーディングエージェントに手元のホームディレクトリをそのまま触らせると、関係のないファイルや鍵も読める。コンテナに閉じ込めると見える範囲を絞れるが、作り直すたびに各ツールへログインし直すことになる。
+
+## やり方
+
+four-day-dev は、ツールごとの認証情報を名前付きボリュームに置いている[^four]。
+
+```json
+"mounts": [
+  "source=claude-sandbox-auth,target=/home/utakata/.claude,type=volume",
+  "source=sandbox-gh-auth,target=/home/utakata/.config/gh,type=volume",
+  "source=sandbox-gemini-auth,target=/home/utakata/.gemini,type=volume",
+  "source=sandbox-codex-auth,target=/home/utakata/.codex,type=volume"
+]
+```
+
+コンテナを作り直してもログインが残り、ホストの `~/.claude` や `~/.config/gh` は渡さずに済む。
+
+Compose の側では、`cap_drop: [ALL]` と `no-new-privileges:true` で権限を落とし、`/tmp` を tmpfs にする[^four-compose]。先に作られた形の blueflare は `no-new-privileges:false` で、権限は落とさず、メモリの上限だけを決めている[^blue]。
+
+## フックから node が見つからない問題
+
+four-day-dev の Dockerfile は、proto が管理する `node`、`npm`、`npx` へのリンクを `/usr/local/bin` に作る。Claude Code のフックは `.bashrc` を読まないため、`PATH` をそこにだけ書くと見つからない、とコメントに書かれている[^four-docker]。
+
+## 使い方の変化
+
+| 時期 | 例 | 中身 |
+| :---- | :---- | :---- |
+| 2025 年 2 月 | Tauri-DevContainer | GUI の依存と VNC を Dockerfile で組み、ブラウザーから画面を見る[^tauri] |
+| 同じ月 | Tauri-DevContainer-Rust-Only | 画面の部分を `desktop-lite` の feature に置き換える[^tauri2] |
+| 2026 年 3 月 | four-day-dev、blueflare | エージェントの CLI と認証のボリュームを持つ作業場所 |
+| 2026 年後半 | roadmap-creator | 公式イメージの 1 行だけ[^rc] |
+
+時期は各リポジトリの最終コミットの日付で、作った時点とは限らない。
+
+## 注意点
+
+ソースのディレクトリはホストからマウントしているので、コンテナの中で消したファイルはホストでも消える。ネットワークの制限は、確かめた Compose ファイルにはなかった。外への通信も絞りたいなら別に設定する。
+
+[^four]: four-day-dev の devcontainer.json
+[^four-compose]: four-day-dev の docker-compose.yaml
+[^four-docker]: four-day-dev の Dockerfile
+[^blue]: blueflare の docker-compose.yaml
+[^tauri]: Tauri-DevContainer の Dockerfile
+[^tauri2]: Tauri-DevContainer-Rust-Only の devcontainer.json
+[^rc]: roadmap-creator の devcontainer.json

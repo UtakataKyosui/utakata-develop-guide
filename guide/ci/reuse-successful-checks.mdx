@@ -1,0 +1,64 @@
+---
+type: "Playbook"
+title: "Git のツリーハッシュをキーにして、成功済みの検査を再実行しない"
+description: "同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。"
+tags: ["github-actions", "cache", "performance"]
+sources:
+  - id: "key"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/scripts/ci-test-key.sh"
+    title: "zenn-book-studio の ci-test-key.sh"
+  - id: "ci"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml#L83-L132"
+    title: "zenn-book-studio ci.yml の test ジョブ"
+  - id: "ui-gate"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/scripts/ci-gate.mjs#L122-L175"
+    title: "Utakata-UI の再利用した証拠の検証"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+rebase や空コミット、マージキューでは、コミットの SHA が変わっても中身が同じことがある。SHA ごとに検査すると、同じ内容を何度もテストする。
+
+## やり方
+
+キーにはコミットではなくツリーのハッシュ `HEAD^{tree}` を使う。ツリーは追跡中のファイルの中身だけで決まる。そこに Node.js、Vite+、pnpm の版、OS、ランナーイメージの版を足してハッシュにする[^key]。
+
+```bash
+tree=$(git rev-parse 'HEAD^{tree}')
+fingerprint=$(
+  printf '%s\n' "$tree" "$node_version" "$vp_version" "$pnpm_version" \
+    "$platform" "$os_release" "${ImageOS:-unknown}" "${ImageVersion:-unknown}" \
+    | sha256sum | cut -d ' ' -f 1
+)
+echo "key=ci-success-v1-$suite-$fingerprint" >> "$GITHUB_OUTPUT"
+mkdir -p "$RUNNER_TEMP/ci-success"
+echo "$fingerprint" > "$RUNNER_TEMP/ci-success/passed"
+```
+
+ワークフローは、このキーで目印のディレクトリを `actions/cache` に渡し、当たったら以降の手順を飛ばす[^ci]。
+
+```yaml
+- uses: actions/cache@v6.1.0
+  id: result
+  with:
+    path: ${{ runner.temp }}/ci-success
+    key: ${{ steps.fingerprint.outputs.key }}
+- run: vp run -r test
+  if: steps.result.outputs.cache-hit != 'true'
+```
+
+`actions/cache` が保存するのは、ジョブ全体が成功した後だけである。そのため、目印のファイルを先に作っておいても、失敗したジョブの目印は残らない[^key]。
+
+## より厳しい形
+
+Utakata-UI は、実行 ID、コミットの SHA、入力のハッシュ、期限を記録として残す。集約ジョブは、ハッシュが今回の入力と一致し、期限内のときだけ再利用を認める[^ui-gate]。どの実行の結果を使ったかを後から追えるが、スクリプトの量はかなり増える。小さいリポジトリなら前者で足りる。
+
+## 注意点
+
+- 外部の API や現在時刻に依存するテストは、同じツリーでも結果が変わる。キーに入らない入力があるテストには使わない
+- 判定の方法を変えたら、キーの `v1` を上げて古い目印を無効にする
+
+[^key]: zenn-book-studio の ci-test-key.sh
+[^ci]: zenn-book-studio ci.yml の test ジョブ
+[^ui-gate]: Utakata-UI の再利用した証拠の検証
