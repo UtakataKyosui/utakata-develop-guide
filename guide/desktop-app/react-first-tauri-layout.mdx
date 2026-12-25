@@ -1,0 +1,176 @@
+---
+type: Architecture
+title: "React で画面を作ってから Tauri でネイティブ化する構成"
+description: "先に React の画面をブラウザで動かし、あとから Tauri を足してデスクトップアプリにする。ネイティブの呼び出しを 1 か所に集め、重い処理は Tauri に依存しない crate に置く。"
+tags: ["tauri", "react", "rust", "cargo", "ipc"]
+sources:
+  - id: "arch"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/docs/ARCHITECTURE.md"
+    title: "voice-compass アーキテクチャ"
+  - id: "cargo"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/Cargo.toml#L1-L35"
+    title: "voice-compass Cargo.toml"
+  - id: "lib"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/src/lib.rs"
+    title: "src-tauri の lib.rs"
+  - id: "render"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/src/render.rs#L1-L30"
+    title: "変換ジョブ"
+  - id: "client"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src/ipc/client.ts"
+    title: "画面側の IPC クライアント"
+  - id: "dev"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/docs/DEVELOPMENT.md"
+    title: "voice-compass 開発者向けの手順"
+  - id: "vrm"
+    resource: "https://github.com/UtakataKyosui/vrm-desktop/commit/41b7cbed93c0cb0f15af4516efc21fb76be606de"
+    title: "vrm-desktop を Tauri に移したコミット"
+  - id: "vrmdata"
+    resource: "https://github.com/UtakataKyosui/vrm-desktop/blob/41b7cbed93c0cb0f15af4516efc21fb76be606de/src/services/DataService.ts#L18-L52"
+    title: "vrm-desktop のネイティブ呼び出し"
+  - id: "conf"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/tauri.conf.json#L6-L11"
+    title: "voice-compass の Tauri の設定"
+  - id: "features"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src/state/features.tsx#L17-L27"
+    title: "有効な機能の読み込み"
+  - id: "apptest"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src/App.test.tsx#L13-L36"
+    title: "画面のテスト"
+  - id: "file"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src/screens/file.tsx#L1"
+    title: "ファイル変換の画面"
+  - id: "init"
+    resource: "https://v2.tauri.app/start/create-project/"
+    title: "Tauri: Create a Project"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 作る順番
+
+1. React と Vite で画面を作り、ブラウザで動かす
+2. ネイティブの機能が要る箇所を、画面から切り離した 1 つのファイルに集める
+3. `src-tauri` を足し、2 のファイルの中身を Tauri の呼び出しに替える
+4. Rust の処理が増えたら、Tauri に依存しない crate へ移す
+
+```mermaid
+flowchart TB
+  s1["1. React の画面をブラウザで動かす"] --> s2["2. ネイティブの呼び出しを 1 か所に集める"]
+  s2 --> s3["3. src-tauri を足して画面を載せる"]
+  s3 --> s4["4. 増えた処理を crate に移す"]
+```
+
+画面を先に固めると、見た目と操作の手直しに Rust のビルドを待たずに済む。Rust 側に何が要るかも、画面を触ってから決められる。
+
+## 画面をブラウザで動くようにしておく
+
+画面の部品から `invoke` を直接呼ぶと、ブラウザで開いたときにあちこちで失敗し、Tauri を足すときの書き換えも画面全体に広がる。
+
+voice-compass は、command と event の呼び出しを `src/ipc/client.ts` に集めている。Tauri の外では event の購読が失敗するが、届かないだけで画面は動き続ける。[^client] 使える機能の問い合わせに失敗したときも、その機能を出さずに表示を続ける。[^features] ただし、ファイルを選ぶダイアログは画面から plugin を直接呼んでいるので、ブラウザでは使えない。[^file]
+
+画面のテストは、`@tauri-apps/api/mocks` の `mockIPC` で Rust の応答を差し替えて動かす。ウィンドウも Rust のビルドも要らない。[^apptest]
+
+voice-compass のリポジトリは初めから `src-tauri` を含む形で始まっている。ここで例にしているのは、画面を Tauri から切り離す書き方のほうである。
+
+## Tauri を足す
+
+既存の画面のディレクトリで `pnpm tauri init` を実行すると、開発サーバーの URL やビルドのコマンドを尋ねられ、`src-tauri` ができる。[^init]
+
+Tauri から見ると、画面は URL かビルド結果のディレクトリでしかない。`tauri.conf.json` で、開発中は Vite のサーバーを、配布時は `dist` を指す。[^conf]
+
+```json
+"build": {
+  "beforeDevCommand": "pnpm dev",
+  "devUrl": "http://localhost:1420",
+  "beforeBuildCommand": "pnpm build",
+  "frontendDist": "../dist"
+}
+```
+
+vrm-desktop は、Electron 向けに作った React の画面を Tauri に載せ替えた。3D 表示と吹き出しの部品は、置き場所の移動と小さな手直しだけで残っている。[^vrm] 外部からデータを取る呼び出しは `DataService.ts` にまとまっていたので、`window.electronAPI` の呼び出し 2 か所を `invoke` に替えて済んだ。[^vrmdata]
+
+一方、ウィンドウの移動と終了は `App.tsx` が `window.electronAPI` を直接呼んでいたため、画面側のコードを削ることになった。[^vrm] 画面から直接呼んだ分が、そのまま載せ替えの手間になる。
+
+## ネイティブ化したあとの全体像
+
+Tauri の command に処理を直接書き足していくと、画面を起動しないと試せず、CLI を足すときに書き直しになる。voice-compass は、処理を crate に分け、`src-tauri` には受け渡しだけを置いている。
+
+```text
+voice-compass/
+├── src/                       # React の画面
+│   └── ipc/                   # command の型と呼び出し口
+├── src-tauri/src/
+│   ├── commands.rs            # command の入口
+│   ├── dto.rs                 # 画面とやり取りする型
+│   ├── error.rs               # エラーの code
+│   └── render.rs              # 変換ジョブの管理
+├── crates/
+│   ├── audio-core/            # 純粋な計算
+│   ├── audio-io/              # WAV の読み書き
+│   ├── offline-render/        # 変換の本体
+│   └── voice-compass-cli/     # 同じ処理を使う CLI
+└── Cargo.toml                 # workspace
+```
+
+```mermaid
+flowchart TB
+  ui["src（画面）"] -->|"command"| shell["src-tauri"]
+  shell -->|"event"| ui
+  shell --> render["offline-render"]
+  cli["voice-compass-cli"] --> render
+  render --> io["audio-io"]
+  render --> core["audio-core"]
+```
+
+crate はほかにもあり、図では変換に関わるものだけを描いた。
+
+## 層ごとの責務
+
+| 層 | 持つもの | 持たないもの |
+| :---- | :---- | :---- |
+| `src` | 画面と入力の状態 | 音声データ |
+| `src-tauri` | ジョブの開始と取り消し、進捗の通知、型の変換 | 音声の計算 |
+| `offline-render` | 変換の流れ | 画面と引数の解釈 |
+| `audio-core` | 数値計算とデータ型 | Tauri、音声デバイス、SDK |
+
+`audio-core` は、Tauri のシステムライブラリがない環境でも単独でテストできる。[^arch] workspace の `default-members` も Tauri に依存しない crate だけにしてある。[^cargo]
+
+設計文書には、crate ごとに「依存してよいもの」の表がある。使うあてのない crate を空のまま作らない、という決まりも書いてある。[^arch]
+
+## 画面との境界
+
+画面から Rust を呼ぶ経路は、command と event だけである。[^lib] 画面側では `src/ipc/client.ts` に呼び出しを集め、失敗を同じ形の `IpcError` にそろえる。Tauri 自体の失敗は文字列で届くため、ここで `internal` に変換する。[^client]
+
+変換のように長くかかる処理では、command は待たずに返り、進捗は event で送る。音声データそのものは画面へ送らない。同時に動かすのは 1 件で、取り消しも受け付ける。[^render]
+
+→ [IPC の契約を共有の fixture で両側から確かめる](ipc-contract-shared-fixtures.mdx)、[invoke の失敗を種類ごとの型に分ける](classify-ipc-rejections.mdx)
+
+型を手で書かずに生成する方法もある。
+
+→ [tauri-specta の生成物をコミットしてずれを検査する](generated-bindings-drift-check.mdx)
+
+## 未完成の機能を切り離す
+
+実時間の処理（Live）は feature `live` を付けたときだけ登録する。[^lib] 既定のビルドには command が存在しないので、画面の表示を隠すだけのやり方より確実に外せる。
+
+その代わり、CI では `live` を付けた場合の検査とテストも別に動かす。[^dev] 片方だけだと、普段ビルドしない側が壊れても気付かない。
+
+## 検査の分け方
+
+変更が Rust だけなら画面の検査を省き、画面だけなら Rust を省く。両側にまたがる IPC の fixture と Tauri の設定は、どちらの検査も動かす。[^dev]
+
+→ [分からない変更を全検査に倒す](../delivery/fail-closed-change-detection.mdx)、[Tauri に依存しない core crate を作る](core-crate-without-tauri.mdx)
+
+[^vrm]: vrm-desktop を Tauri に移したコミット
+[^vrmdata]: vrm-desktop のネイティブ呼び出し
+[^conf]: voice-compass の Tauri の設定
+[^features]: 有効な機能の読み込み
+[^apptest]: 画面のテスト
+[^file]: ファイル変換の画面
+[^init]: Tauri: Create a Project
+[^arch]: voice-compass アーキテクチャ
+[^cargo]: voice-compass Cargo.toml
+[^lib]: src-tauri の lib.rs
+[^render]: 変換ジョブ
+[^client]: 画面側の IPC クライアント
+[^dev]: voice-compass 開発者向けの手順

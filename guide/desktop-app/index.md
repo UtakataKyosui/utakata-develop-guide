@@ -1,10 +1,10 @@
 # デスクトップ・モバイルアプリの構成
 
-Tauri の画面と Rust の処理をどう分け、IPC の境界をどう守るか。
+React で作った画面を Tauri でどうネイティブ化し、Rust の処理との境界をどう守るか。
 
 ## 全体の構成
 
-* [Tauri を薄い殻にするデスクトップアプリの構成](thin-shell-layout.mdx) - 処理を Tauri に依存しない crate に置き、Tauri は command と event の受け渡しだけを持つ。同じ処理を CLI からも使う voice-compass の構成を例にする。
+* [React で画面を作ってから Tauri でネイティブ化する構成](react-first-tauri-layout.mdx) - 先に React の画面をブラウザで動かし、あとから Tauri を足してデスクトップアプリにする。ネイティブの呼び出しを 1 か所に集め、重い処理は Tauri に依存しない crate に置く。
 
 ## 処理の分離
 
