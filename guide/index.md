@@ -265,6 +265,8 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 
 * [配布物を空の環境にインストールして確かめ、その現物を公開する](delivery/(advanced)/(release)/verify-packed-artifact.mdx) - npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。
 * [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする](delivery/(advanced)/(release)/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
+* [mold で Rust のリンク工程を高速化する](delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx) - コンパイラを変えずにリンカを切り替え、Linuxを中心に再ビルド時間・互換性・配布物を検証する。
+* [Forge で Rust のコード生成とワークツリー間ビルドキャッシュを検討する](delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx) - Cargo互換CLI、代替コード生成、共有ストアを個別に評価し、Agentの並行作業の待機時間と生成物の信頼性を両立する。
 
 #### 道具と権限の固定
 

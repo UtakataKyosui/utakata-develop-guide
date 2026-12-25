@@ -1,6 +1,8 @@
 # 変更履歴
 
 ## 2026-12-26
+* **Creation**: [mold で Rust のリンク工程を高速化する](delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx) を追加した。
+* **Creation**: [Forge で Rust のコード生成とワークツリー間ビルドキャッシュを検討する](delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx) を追加した。
 * **Creation**: [anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける](web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) を追加した。
 * **Creation**: [TanStack Oracles で独立したモデルから実装の振る舞いを検証する](delivery/(advanced)/(checks)/verify-behavior-with-tanstack-oracles.mdx) を追加した。
 * **Creation**: [ローカルファースト検証で CI を必要な品質ゲートに絞る](delivery/(advanced)/(checks)/local-first-ci-minimal.mdx) を追加した。

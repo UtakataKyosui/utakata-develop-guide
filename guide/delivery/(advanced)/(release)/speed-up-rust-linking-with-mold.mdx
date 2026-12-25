@@ -1,0 +1,78 @@
+---
+type: "Playbook"
+title: "mold で Rust のリンク工程を高速化する"
+description: "コンパイラを変えずにリンカを切り替え、Linuxを中心に再ビルド時間・互換性・配布物を検証する。"
+tags: ["rust","linker","mold","build","ci"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/rui314/mold/blob/6cbfedb5bf83c606fcf9078ff3046bd872f0339e/README.md"
+    title: "mold README"
+  - id: "release"
+    resource: "https://github.com/rui314/mold/releases/tag/v3.1.0"
+    title: "mold v3.1.0 release"
+  - id: "windows"
+    resource: "https://github.com/rui314/mold/blob/6cbfedb5bf83c606fcf9078ff3046bd872f0339e/coff/README.md"
+    title: "mold Windows documentation"
+  - id: "license"
+    resource: "https://github.com/rui314/mold/blob/6cbfedb5bf83c606fcf9078ff3046bd872f0339e/LICENSE"
+    title: "mold LICENSE"
+generated: { by: "chatgpt", at: "2026-12-25T16:41:30Z" }
+---
+
+## 何を解決するか
+
+Rustで編集・ビルド・テストを繰り返す際、ソースのコンパイルだけでなく生成されたオブジェクトを実行ファイルにまとめるリンクが待ち時間になる。[mold](https://github.com/rui314/mold) はこのリンク工程を並列処理等で高速化するリンカ。Rustの言語仕様、型検査、LLVMによるコード生成を置き換えるものではない。
+
+moldは2021年から実運用され、現在確認したv3.1.0（2026-12-24）ではRustで実装されている。従来のELF向けに加えmacOS（arm64・x86-64）とWindows（x64）の対応が追加されたが、この2つは新しくベータ扱い。ライセンスはMIT。[^readme][^release][^license]
+
+## 導入の順序
+
+1. 通常のCargoでcold buildと一行の変更後のビルド時間を測り、リンクがボトルネックか確認する。コンパイル時間が支配的ならリンカ交換で大きな改善は期待しない。
+2. Linuxの対応環境でmoldの特定バージョンをパッケージマネージャ、公式リリース等から取得する。提供元とチェックサム、Clang/GCCの版を確認し、チームのtoolchain設定で固定する。ソースから現在のmoldをビルドする場合はRust 1.99以降とCコンパイラが必要。[^readme]
+3. プロジェクトの設定・CIでリンカを選び、使用していることを確認する。
+
+以下はLinux GNUの例。Clangをリンクドライバとして、利用可能なld.moldをPATH上に用意する。既存のrustflagsやtarget別設定を不用意に上書きしない。
+
+```toml
+# .cargo/config.toml
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+```
+
+```bash
+mold --version
+cargo build --locked
+# ELF ファイルに識別情報が残っている場合、実際のリンカを確認
+readelf -p .comment target/debug/my-app
+```
+
+公式READMEではClangのほか、GCC 12.1以上に対する -fuse-ld=mold も案内されている。Cargoに絶対パスを渡す方法やLinuxのmold -runもあるが、チーム開発では環境依存の暗黙的な切替よりtarget別に明示する方法を優先する。[^readme]
+
+## 対応環境を分ける
+
+| ターゲット | 方針 |
+| :---- | :---- |
+| Linux/ELF | 最初の導入候補。実際のCPU、リンカドライバ、SDKで検証する |
+| macOS | v3.1.0のMach-Oはベータ。Clangでの指定方法を確認し、本番署名・配布は別途検証 |
+| Windows x64 | v3.1.0のCOFFはベータ。mold-link.exe/mold-lib.exeを利用できる構成を検討。MSVC、MinGW、LTO等の制約が異なる [^windows] |
+| WebAssembly | moldはWasmの汎用コンパイラではない。Wasm用の通常のリンカを維持 |
+
+Rustアプリ、特に大きな依存グラフを持つAxum/Tauri/CLIやテストバイナリに向く。TauriでmacOS・Windows向け成果物を配布する場合、ベータのリンカをそのまま採用せず、署名、デバッグ情報、OS上の動作を確認する。
+
+## 何を測るか
+
+公式の2026年8月ベンチマークではLLVM lldに対しリンク単体で中央値4.9倍と報告されている。対象プログラム、CPU、OSとリンク方法が限定されるため、自分のCargoのビルド全体が4.9倍になると解釈しない。[^readme] 同じSHA、profile、feature、CPU、Rust、依存、キャッシュ条件で複数回比較する。
+
+- cold / incremental / no-op / tests のwall timeとピークメモリ
+- バイナリの起動、unit/integration、FFI、LTO、debug information、必要なセキュリティ設定
+- 対応するOS上の配布物とCI（実行したリンク設定を記録）
+
+GitHub Actionsで使う場合、公式setup-mold Actionも候補だが、版（ActionはSHA）と実行権限を固定する。速度だけでなく再現性と正しさを満たしてから有効化する。失敗したらtarget別設定を戻して既定のリンカで再検証する。
+
+→ [Forgeでコード生成とキャッシュを検討する](speed-up-rust-builds-with-forge.mdx)、[Rust開発コース](../../../development-environment/(basics)/rust-backend-start.mdx)。
+
+[^readme]: [mold README](https://github.com/rui314/mold/blob/6cbfedb5bf83c606fcf9078ff3046bd872f0339e/README.md)
+[^release]: [mold v3.1.0 release](https://github.com/rui314/mold/releases/tag/v3.1.0)
+[^windows]: [mold Windows documentation](https://github.com/rui314/mold/blob/6cbfedb5bf83c606fcf9078ff3046bd872f0339e/coff/README.md)
+[^license]: [mold LICENSE](https://github.com/rui314/mold/blob/6cbfedb5bf83c606fcf9078ff3046bd872f0339e/LICENSE)

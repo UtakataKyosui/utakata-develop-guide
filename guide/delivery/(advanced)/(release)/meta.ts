@@ -6,5 +6,7 @@ export default defineMeta({
   pages: [
     "verify-packed-artifact",
     "container-dependency-layer",
+    "speed-up-rust-linking-with-mold",
+    "speed-up-rust-builds-with-forge",
   ],
 });

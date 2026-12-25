@@ -97,6 +97,10 @@ workspace では適切な --workspace と feature の組み合わせを追加す
 
 Dylint の toolchain 互換性、検証ツールの解析範囲・ライセンス・実行コストを確認する。Code Proof の cert は C 専用で、Rust の実コードを全面的に証明するものではない。[^proof]
 
+### ビルド時間を短縮する候補
+
+リンク工程が支配的なら[mold](../../delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx)を、複数のAgent・worktreeで依存やコード生成を繰り返す場合は[Forge](../../delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx)をPoCで評価する。特にForgeはコード生成を変更するため、通常Cargoを正本として比較し、対応OSでのテストを通してから採用する。
+
 ## 完了条件
 
 - [ ] クリーン環境で固定 toolchain と依存から検証・ビルドができる。
