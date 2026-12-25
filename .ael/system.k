@@ -46,6 +46,13 @@ ael.Invariant("indexes_list_every_concept") {
     scope = [ref.component("docs_site")]
 }
 
+ael.Decision("classify_by_what_is_built") {
+    title = "作るもので分類する"
+    statement = "guide/ の分類は、技術名ではなくハーネスや Web アプリなど作るもので分ける。"
+    rationale = "技術の分野で分けると手法が並ぶだけになり、1 つのものをどう組み立てるかが読み取れない。"
+    governs = [ref.component("docs_site")]
+}
+
 ael.Decision("concepts_in_mdx") {
     title = "concept を MDX で書く"
     statement = "concept は .mdx で書き、OKF の予約ファイル index.md と log.md だけを .md にする。"
@@ -54,6 +61,6 @@ ael.Decision("concepts_in_mdx") {
 }
 
 impl.Bind(ref.component("docs_site")) {
-    owns = [impl.glob("blume.config.ts")]
+    owns = [impl.glob("blume.config.ts"), impl.glob("guide/**/meta.ts")]
     code = [impl.file("blume.config.ts")]
 }

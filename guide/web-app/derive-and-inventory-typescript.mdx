@@ -68,7 +68,7 @@ Branded Type にしておくと、ただの `number` や別の ID を `UserId` �
 ## 注意点
 
 - サンプルのサーバーは、起動のたびに `main` の先頭でフロントのディレクトリへ書き出す。配布するバイナリにこの処理を残すと、実行環境に相対パスのファイルを作ろうとするので、生成だけの実行口に分けるほうがよい（推測。GearMesh には別に `gear-mesh` というバイナリもある）。
-- Tauri の IPC だけを型付けするなら、`tauri-specta` を使う[bindings の差分検査](../tauri/generated-bindings-drift-check.mdx)のほうがイベントとコマンドまで扱える。
+- Tauri の IPC だけを型付けするなら、`tauri-specta` を使う[bindings の差分検査](../desktop-app/generated-bindings-drift-check.mdx)のほうがイベントとコマンドまで扱える。
 
 [^derive]: GearMesh: derive マクロでの登録
 [^collect]: GearMesh: inventory による収集

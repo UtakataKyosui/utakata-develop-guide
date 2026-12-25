@@ -1,0 +1,19 @@
+# モノレポの構成
+
+複数のアプリやパッケージを 1 つのリポジトリでどう分け、境界と道具をどう揃えるか。
+
+## 境界と生成物
+
+* [パッケージの依存の向きを lint で強制する](package-boundary-lint.mdx) - no-restricted-imports をディレクトリごとに切り替え、domain から UI、UI からルーティングやサーバーへの参照を禁止する方法。
+* [生成物を作り直し、差分が出たら CI を落とす](generated-code-drift.mdx) - OpenAPI クライアントや Tauri の型定義をコミットしつつ、更新し忘れを CI で見つける方法。未追跡のファイルも検査する。
+
+## 道具とタスク
+
+* [Vite+ で lint・整形・型検査・テスト・コミット前検査を 1 つの設定にまとめる](vite-plus-toolchain.mdx) - vite.config.ts に fmt、lint、staged、test を集め、vp コマンドで動かす構成。型情報つき lint と pre-commit も同じファイルで決める。
+* [moon でタスクの依存関係を持ち、人と CI とエージェントの入口を揃える](moon-task-graph.mdx) - Turborepo から移したときの設定の対応と、検査をまとめた qualities プロジェクトを moon run で呼ぶ使い方。
+* [pnpm-workspace.yaml に、依存のインストール時の決まりを書く](pnpm-install-policy.mdx) - ビルドスクリプトの許可、公開直後の版を避ける待機期間の例外、推移的依存の最低版を 1 ファイルで管理する書き方。
+* [Git フックは速さで分け、pre-commit は変更ファイル、pre-push は型とテストにする](staged-git-hooks.mdx) - lefthook で、コミット時は触ったファイルの整形だけ、push 時は型検査と差分に関係する Rust の検査を動かす分け方。
+
+## 複数の成果物
+
+* [Google Apps Script を TypeScript で書き、1 リポジトリから複数プロジェクトを配備する](google-apps-script-multi-project-build.mdx) - Rolldown で 1 ファイルにまとめてトップレベル関数を自動生成し、node:vm で GAS と同じ読まれ方を試してから clasp で push する。
