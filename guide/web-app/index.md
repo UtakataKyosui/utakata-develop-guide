@@ -9,6 +9,7 @@
 
 ## 画面
 
+* [Stitch で Gemini に画面のたたき台を作らせる](rough-design-with-stitch.mdx) - Google の Stitch に DESIGN.md と画面ごとの要件を渡し、Gemini に大まかなデザインを作らせる。出力は候補として扱い、色や寸法を書き出してから自分の部品で実装する。
 * [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする](accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。
 * [modern-web-guidance をエージェントに引かせて CSS を書く](modern-css-with-modern-web-guidance.mdx) - Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。
 * [レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ](layered-css-with-low-specificity.mdx) - @layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。
