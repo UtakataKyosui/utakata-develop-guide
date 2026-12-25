@@ -9,5 +9,6 @@ export default defineMeta({
     "bridge-unsupported-framework-with-vite-plugin",
     "extension-split-view-with-session-rules",
     "research-ui-before-implementation",
+    "on-device-japanese-tts-with-chibi",
   ],
 });

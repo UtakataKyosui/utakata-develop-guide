@@ -1,0 +1,77 @@
+---
+type: "Playbook"
+title: "chibi の Rust/Wasm ランタイムで端末内日本語読み上げを組み立てる"
+description: "読み・アクセント推定、音声合成、実行ランタイムを分離し、モデル配布とブラウザ推論を検証する。"
+tags: ["wasm","rust","tts","japanese","web-worker"]
+sources:
+  - id: "tts"
+    resource: "https://github.com/simulacra-inc/chibi-tts/blob/3434ee5d6ce0ce844a524ae7e73387c321b34867/README.md"
+    title: "chibi-tts README"
+  - id: "yomi"
+    resource: "https://github.com/simulacra-inc/chibi-yomi/blob/14a55e047fb4457ca527c20e04637280786b8268/README.md"
+    title: "chibi-yomi README"
+  - id: "runtime"
+    resource: "https://github.com/simulacra-inc/chibi-runtime/blob/5108208f8384fe90f5bcc4cec58a6d9a9b08fb5d/README.md"
+    title: "chibi-runtime README"
+  - id: "api"
+    resource: "https://github.com/simulacra-inc/chibi-runtime/blob/5108208f8384fe90f5bcc4cec58a6d9a9b08fb5d/js/tts.d.ts"
+    title: "chibi runtime TTS API"
+  - id: "worker"
+    resource: "https://github.com/simulacra-inc/chibi-runtime/blob/5108208f8384fe90f5bcc4cec58a6d9a9b08fb5d/web/tts.worker.mjs"
+    title: "chibi runtime Web Worker example"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## 何を解決するか
+
+端末内で日本語を読み上げたい場合、文字の読み、アクセント、音声波形の生成、モデルの実行を分離する。外部の合成APIへの常時通信が必要ない構成を検討したいときに、chibiシリーズが実例になる。
+
+| 構成 | 役割 |
+| :---- | :---- |
+| chibi-yomi | 日本語の表記から読み・アクセントを推定してTTSに渡す。10.3M params、int4で6.8MB（公開値） |
+| chibi-tts | 24kHz音声を生成する小型合成モデル。4.5M params、int4で3.1MB（公開値） |
+| chibi-runtime | Rust製のWebAssemblyランタイム。読みとTTSのほか別のモデルにも対応する |
+
+TTSとyomiのコード・公開ウェイトはApache-2.0、runtimeコードもApache-2.0。追加モデルや外部Reader、学習データの条件は別に確認する。[^tts][^yomi][^runtime]
+
+## 実行の流れ
+
+```mermaid
+flowchart LR
+  text["日本語文字列"] --> yomi["chibi-yomi"]
+  yomi --> tts["chibi-tts"]
+  tts --> pcm["PCM音声 / 24kHz"]
+  pcm --> player["再生・保存"]
+```
+
+公式例を基にしたTypeScriptの入口。依存の版を確認して固定する。[^runtime][^api]
+
+```ts
+import { load } from "chibi-runtime/tts";
+
+const speaker = await load("chibi-tts");
+const { audio, sampleRate } = speaker.speak("こんにちは。", {
+  voice: "mio",
+});
+// audio は Float32Array。再生処理とは分離する。
+```
+
+npmパッケージはモデルのrevision、サイズ、SHA-256を固定し、取得時の整合性を検査する。初回モデルダウンロードには通信が必要で、キャッシュや自前配信の設定、ライセンスを確認する。Node.jsは確認版で22以上、Wasm SIMDを必要とし、relaxed SIMDによる高速化がある。[^runtime]
+
+## ブラウザに組み込む
+
+- 合成・読みの処理をWeb Workerに隔離し、Float32Arrayのbufferを転送する。[^worker]
+- cold/warm起動、ダウンロード量、実時間比、WasmメモリとUI応答を複数端末で測る。開発者の高速なPCでの公開ベンチマークだけで対象端末の速度を保証しない。
+- 固有名詞や専門用語、数字、英語混在の発音をfixtureで確認する。必要ならユーザー定義辞書を検討する。読み推定は完全ではない。
+- SIMD非対応、モデル取得失敗、メモリ不足の場合の表示やフォールバックを用意する。再生の開始・停止・音量は利用者が制御できるようにする。
+- 発話権利や合成音声の取り扱いを確認し、実人の同意を得ない音声模倣を目的にしない。
+
+通知・読み上げ、教材、個人用Web/PWAやTauriアプリの音声補助などが候補。外部APIを常時呼ばないことと、デバイス外にデータを送らないことは別問題で、通信先と設定も検証する。例の実行、音声の品質、全端末の動作は本ガイド作成時点では未検証。
+
+→ [WebのTauri化](../../../development-environment/(basics)/web-to-tauri-start.mdx)、[Wasm処理系の検証](../../../delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx)。
+
+[^tts]: [chibi-tts README](https://github.com/simulacra-inc/chibi-tts/blob/3434ee5d6ce0ce844a524ae7e73387c321b34867/README.md)
+[^yomi]: [chibi-yomi README](https://github.com/simulacra-inc/chibi-yomi/blob/14a55e047fb4457ca527c20e04637280786b8268/README.md)
+[^runtime]: [chibi-runtime README](https://github.com/simulacra-inc/chibi-runtime/blob/5108208f8384fe90f5bcc4cec58a6d9a9b08fb5d/README.md)
+[^api]: [chibi runtime TTS API](https://github.com/simulacra-inc/chibi-runtime/blob/5108208f8384fe90f5bcc4cec58a6d9a9b08fb5d/js/tts.d.ts)
+[^worker]: [chibi runtime Web Worker example](https://github.com/simulacra-inc/chibi-runtime/blob/5108208f8384fe90f5bcc4cec58a6d9a9b08fb5d/web/tts.worker.mjs)

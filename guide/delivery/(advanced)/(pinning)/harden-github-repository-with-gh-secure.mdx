@@ -1,0 +1,54 @@
+---
+type: "Playbook"
+title: "gh secure で GitHub リポジトリのセキュリティ設定を点検する"
+description: "コードの検査と別にリポジトリ設定を監査し、既存のrulesetと必要権限を確認して段階的に変更する。"
+tags: ["github","security","gh","branch-protection"]
+sources:
+  - id: "origin"
+    resource: "https://anarchysticky.com/stacks/a6ce2c6f-6b28-4938-a75f-93c74bb3483a"
+    title: "Anarchy Stickyの紹介メモ"
+  - id: "secure"
+    resource: "https://github.com/GitHubSecurityLab/gh-secure/blob/56c5224dc52ee67e7f5c6e9ceab5aa7717c154cd/README.md"
+    title: "GitHubSecurityLab gh-secure README"
+  - id: "blog"
+    resource: "https://blog.github.com/security/secure-your-repository-in-two-minutes-gh-secure/"
+    title: "GitHub Security Lab: Secure your repository in two minutes"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## 何を解決するか
+
+Agentが安全なコードを書いても、ブランチ保護、依存脆弱性、秘密のpush防止、リリースの設定が弱ければ供給網のリスクが残る。Anarchy Stickyのメモで紹介されたgh secureは、GitHub Security LabのCLI拡張で、リポジトリの設定を点検し、必要に応じて設定変更を支援する。MIT。[^origin][^secure][^blog]
+
+現在のREADMEにはGo版の実装が記載されているが、過去のBash版と機能が異なる。公開リリースと導入する版を確認し、最新mainの全機能が安定版で利用可能とみなさない。
+
+## 操作を分ける
+
+```bash
+gh extension install GitHubSecurityLab/gh-secure
+gh secure status --repo owner/repo
+gh secure --repo owner/repo --yes --dry-run
+```
+
+コマンドは確認したREADMEに基づく例。まずstatusで状態を読み、dry-runで予定を確認する。リポジトリ名を実際の対象に置換し、事前に資格情報、権限、拡張の版と挙動を確かめる。[^secure] 実際の設定適用は管理者が差分を承認した後に行う。必要な手段が限定されている場合は個別設定に絞る。
+
+| 設定の候補 | 確認すること |
+| :---- | :---- |
+| branch protection / rulesets | 必須CI、レビュー、直接pushの制限、既存ルールとの衝突 |
+| private vulnerability reporting | 対応する公開リポジトリで報告経路を確保 |
+| secret scanning / push protection | プランと有効化条件、既存の秘密の扱い |
+| Dependabot | 更新・アラートの有効化と対応フロー |
+| CodeQL | 対応言語、プランとスキャン実行、検査の対象範囲 |
+| immutable releases | 利用可能な版・プランと既存release手順への影響 |
+
+push protectionだけでsecret scanningの全設定が有効になるとは限らない。非公開repoの機能・課金、組織ポリシー、権限を確認する。GitHubの設定変更はコード差分ではないので、変更の前後で設定を確かめ、必要時に元へ戻す手順を記録する。
+
+## Agentへの扱わせ方
+
+statusとdry-runは読み取り・計画工程とし、管理権限のあるトークンを恒常的に渡さない。変更計画をレビューし、承認した範囲のみ適用する。ブランチルールを弱める変更、意図しない公開、秘密の第三者送信を禁止し、適用結果は再度statusや設定画面で検証する。
+
+→ [GitHub Actionsの依存固定](../../(basics)/(pinning)/actions-lockfile.mdx)、[集約必須チェック](../../(basics)/(checks)/aggregate-required-check.mdx)。
+
+[^origin]: [Anarchy Stickyの紹介メモ](https://anarchysticky.com/stacks/a6ce2c6f-6b28-4938-a75f-93c74bb3483a)
+[^secure]: [GitHubSecurityLab gh-secure README](https://github.com/GitHubSecurityLab/gh-secure/blob/56c5224dc52ee67e7f5c6e9ceab5aa7717c154cd/README.md)
+[^blog]: [GitHub Security Lab: Secure your repository in two minutes](https://blog.github.com/security/secure-your-repository-in-two-minutes-gh-secure/)

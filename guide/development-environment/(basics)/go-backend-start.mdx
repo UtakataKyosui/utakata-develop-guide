@@ -101,6 +101,8 @@ CI の通常チェックは整形の確認、vet、テスト、ビルド、契�
 
 Agent に HTTP 契約、context、エラー分類、トランザクション境界、ログの扱いを Skill として伝える。ヘルスチェック、request ID、構造化ログ、メトリクスを必要な段階で追加する。
 
+同一パッケージ内にさらに設計境界が必要なら、[declscope の独自lint](../../delivery/(advanced)/(checks)/enforce-go-boundaries-with-declscope.mdx)を検討する。
+
 ## 4. 配備
 
 コンテナやバイナリ配布を初期候補にする。Wasm / Workers を選ぶのはホスト API・バイナリサイズ・並行処理の制限まで確かめた場合のみ。Go を Wasm にして Worker と組み合わせる実例があるが、一般の Go サーバーに無条件で適用できない。[^wasm]

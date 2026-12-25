@@ -1,6 +1,13 @@
 # 変更履歴
 
 ## 2026-12-26
+* **Creation**: [anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける](web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) を追加した。
+* **Creation**: [TanStack Oracles で独立したモデルから実装の振る舞いを検証する](delivery/(advanced)/(checks)/verify-behavior-with-tanstack-oracles.mdx) を追加した。
+* **Creation**: [ローカルファースト検証で CI を必要な品質ゲートに絞る](delivery/(advanced)/(checks)/local-first-ci-minimal.mdx) を追加した。
+* **Creation**: [declscope で Go の同一パッケージ内にも設計境界を設ける](delivery/(advanced)/(checks)/enforce-go-boundaries-with-declscope.mdx) を追加した。
+* **Creation**: [chibi の Rust/Wasm ランタイムで端末内日本語読み上げを組み立てる](web-app/(advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx) を追加した。
+* **Creation**: [gh secure で GitHub リポジトリのセキュリティ設定を点検する](delivery/(advanced)/(pinning)/harden-github-repository-with-gh-secure.mdx) を追加した。
+* **Creation**: [Cloudflare security-audit-skill でセキュリティレビューを構造化する](delivery/(advanced)/(checks)/review-security-with-cloudflare-audit-skill.mdx) を追加した。
 * **Creation**: [Web Sustainability Guidelines を UI/UX の設計に取り入れる](web-app/(basics)/(ui)/sustainable-ui-ux-design.mdx) を追加した。
 * **Creation**: [Web サステナビリティを性能予算と品質ゲートで検証する](delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) を追加した。
 * **Update**: TypeScript Web の環境構築コースと専門ツール選定に Web サステナビリティを組み込んだ。

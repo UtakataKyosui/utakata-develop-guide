@@ -1,0 +1,65 @@
+---
+type: "Playbook"
+title: "TanStack Oracles で独立したモデルから実装の振る舞いを検証する"
+description: "操作履歴をモデルと実装に適用して観測を比較し、仕様・到達範囲・テスト自体の不備を調べる。"
+tags: ["typescript","model-based-testing","property-based-testing","mutation-testing","agent"]
+sources:
+  - id: "repo"
+    resource: "https://github.com/TanStack/oracles/blob/a554455eb75338eaf9d2fd482b9fdd1b1e9a0711/README.md"
+    title: "TanStack Oracles README"
+  - id: "pkg"
+    resource: "https://github.com/TanStack/oracles/blob/a554455eb75338eaf9d2fd482b9fdd1b1e9a0711/packages/oracles/package.json"
+    title: "Oracles package manifest"
+  - id: "skill"
+    resource: "https://github.com/TanStack/oracles/blob/a554455eb75338eaf9d2fd482b9fdd1b1e9a0711/packages/oracles/skills/oracles-explore/SKILL.md"
+    title: "Oracles Explore Agent Skill"
+  - id: "blog"
+    resource: "https://tanstack.com/blog/introducing-tanstack-oracles"
+    title: "Introducing TanStack Oracles"
+  - id: "article"
+    resource: "https://azukiazusa.dev/blog/tanstack-oracles"
+    title: "TanStack Oracles 技術紹介"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## 何を解決するか
+
+実装とテストを同じAgentに生成させると、実装の誤ったルールをテストにも写してしまい得る。TanStack Oraclesは、単純で独立した参照モデルと実際の実装に同じ操作履歴を適用し、観測した結果が仕様と合うか検査するTypeScript向けの仕組み。単に期待値をたくさん書くのではなく、テストが欠陥を見逃す理由も調べる。MIT。[^repo][^blog]
+
+確認したリポジトリのパッケージは0.0.11。紹介記事の早期previewとは版が異なり、APIが変わる可能性が高い。公開パッケージの版を実際に確認してlockfileとドキュメントをそろえる。[^pkg][^article]
+
+## 5つの構成
+
+| 構成 | 担当 |
+| :---- | :---- |
+| law / authority | 仕様の正本・保証したい性質・確認できない範囲 |
+| histories | 生成または構築された操作の履歴。境界・異常・順序の組み合わせ |
+| model | 実装詳細を知らない単純な参照モデル |
+| driver / observe | 実アプリへ操作し、状態と副作用を観測する入口 |
+| check | モデルと実装を仕様に従って比較する判定 |
+
+操作履歴の例は、タスクの追加、完了、完了済み項目の再度完了、削除後の再実行など。ドメインモデルでは状態を単純なデータで保持し、実装driverは実際のユースケースやAPIを呼び出す。実装のロジックをmodelにコピーしない。
+
+## 検査自体の不足を見つける
+
+- 境界や重要な状態に到達するよう構築した履歴を追加し、fast-check等で生成する履歴と組み合わせる。
+- calibrationでは観測値を意図的にずらすなどしてcheckが誤りを拒否できるか確かめる。
+- oracle-gapsでは対象として所有を指定した実装のmutationを評価し、仕様や観測が欠けている箇所を調べる。
+- 反例を再実行し、最小化した履歴を回帰テストに保存する。確認したパッケージにはoracle-gaps・oracle-replayのCLIと調査用Agent Skillがある。[^repo][^pkg][^skill]
+
+## 導入手順
+
+1. 重要な不変条件をIssue/OpenSpecで決める。仕様の変更は人が確認する。
+2. 参照モデルと実サービスをテスト専用のfixtureで用意し、観測可能な状態を定義する。
+3. 確認した版の公式例に沿って計測し、通常のunit/integrationテストと並行して運用する。
+4. Agentに実装の自己承認をさせず、別のレビュー工程でlaw・モデル・観測範囲と反例を確認する。
+
+優先度やキャッシュの状態更新、リトライ、ソート、複数の操作にまたがるAPIなどに向く。生成した入力の範囲に対する検査であり、全状態探索や形式証明とは異なる。到達しない状態やモデルの誤りも残る。
+
+→ [tla-tsの設計モデル](../../../web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx)、[Code Proofによる反例探索と証明](verify-code-with-code-proof.mdx)。
+
+[^repo]: [TanStack Oracles README](https://github.com/TanStack/oracles/blob/a554455eb75338eaf9d2fd482b9fdd1b1e9a0711/README.md)
+[^pkg]: [Oracles package manifest](https://github.com/TanStack/oracles/blob/a554455eb75338eaf9d2fd482b9fdd1b1e9a0711/packages/oracles/package.json)
+[^skill]: [Oracles Explore Agent Skill](https://github.com/TanStack/oracles/blob/a554455eb75338eaf9d2fd482b9fdd1b1e9a0711/packages/oracles/skills/oracles-explore/SKILL.md)
+[^blog]: [Introducing TanStack Oracles](https://tanstack.com/blog/introducing-tanstack-oracles)
+[^article]: [TanStack Oracles 技術紹介](https://azukiazusa.dev/blog/tanstack-oracles)

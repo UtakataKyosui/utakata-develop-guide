@@ -85,6 +85,8 @@ UI Research で参考例と根拠を集め、利用目的、状態（空・読�
 
 → [Vite+ の検査構成](../../monorepo/(basics)/vite-plus-toolchain.mdx)、[API 契約](../../web-app/(basics)/(api)/openapi-contract-and-generated-code-check.mdx)、[UI Research](../../web-app/(advanced)/(ui)/research-ui-before-implementation.mdx)、[reg-cli](../../delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx)。
 
+任意のファイル添付や端末内音声合成を必要とする製品では、[ファイル処理境界](../../web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx)、[chibiのWasm読み上げ](../../web-app/(advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx)を応用候補とする。通常のWebアプリには不要な依存を追加しない。
+
 ## 完了条件
 
 新規 checkout で起動・verify・build ができ、1つの機能の成功と失敗がブラウザで再現できる。ネイティブ化を予定する場合は特に、Node 専用 API を WebView で直接呼ばず、端末操作を platform の境界に分離する。

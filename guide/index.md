@@ -121,6 +121,7 @@ AI Agent を使った開発のために、要件・固定された環境・実�
 * [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める](web-app/(advanced)/(ui)/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
 * [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web-app/(advanced)/(ui)/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
 * [UI Research で既存製品の根拠を集めてから、画面の設計を決める](web-app/(advanced)/(ui)/research-ui-before-implementation.mdx) - 同じ観察項目で複数の UI を調べ、操作状態やアクセシビリティの根拠を揃え、推奨案と受け入れ条件を実装前に決める。
+* [chibi の Rust/Wasm ランタイムで端末内日本語読み上げを組み立てる](web-app/(advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx) - 読み・アクセント推定、音声合成、実行ランタイムを分離し、モデル配布とブラウザ推論を検証する。
 
 #### API の契約と型
 
@@ -135,6 +136,7 @@ AI Agent を使った開発のために、要件・固定された環境・実�
 * [Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く](web-app/(advanced)/(server)/go-wasm-worker-with-durable-object.mdx) - Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。
 * [Verus の証明と出荷コードが同じ本文であることを CI で確かめる](web-app/(advanced)/(server)/verus-proof-sync.mdx) - 証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。
 * [配送や再送の設計を、TypeScript のモデルで全状態探索する](web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx) - メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。
+* [anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける](web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) - ファイル形式の推定・対応機能・構造検証を分け、任意ファイル対応やメディア処理を安全に組み立てる。
 
 #### 定期処理と外部連携
 
@@ -254,6 +256,10 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 * [Web サステナビリティを性能予算と品質ゲートで検証する](delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) - 転送量・Core Web Vitals・操作性・排出量推計を分け、同じ条件の計測と継続改善を CI と Agent の検証に組み込む。
 * [clever-wasm の例で、Wasm 実行基盤を証明・仕様テスト・差分検査で確かめる](delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) - CleverLang 製の validator、fuel 付き VM、JIT、AOT-to-C を例に、形式証明の対象と未検証部分を区別し、同じ Wasm を複数の実行方式で照合する。
 * [Code Proof と Lean 4 で、実コードの反例探索と証明を分けて進める](delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx) - breeze・flight・cert の検証レーンを使い分け、仕様・前提・反例の再現・証明の信頼境界を開発と CI に取り込む。
+* [TanStack Oracles で独立したモデルから実装の振る舞いを検証する](delivery/(advanced)/(checks)/verify-behavior-with-tanstack-oracles.mdx) - 操作履歴をモデルと実装に適用して観測を比較し、仕様・到達範囲・テスト自体の不備を調べる。
+* [ローカルファースト検証で CI を必要な品質ゲートに絞る](delivery/(advanced)/(checks)/local-first-ci-minimal.mdx) - 手元とCIの検証を同じ入口にし、重い検査を移動してもマージ候補の安全性を失わないようにする。
+* [declscope で Go の同一パッケージ内にも設計境界を設ける](delivery/(advanced)/(checks)/enforce-go-boundaries-with-declscope.mdx) - ファイル内の宣言の共有範囲を静的解析で制御し、Agentが意図せず内部実装に依存する問題を防ぐ。
+* [Cloudflare security-audit-skill でセキュリティレビューを構造化する](delivery/(advanced)/(checks)/review-security-with-cloudflare-audit-skill.mdx) - リポジトリの権限境界と脅威モデルを基準に、独立した検証・差分レビュー・増分監査を使い分ける。
 
 #### 配備と公開
 
@@ -264,6 +270,7 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 
 * [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する](delivery/(advanced)/(pinning)/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
 * [Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない](delivery/(advanced)/(pinning)/sync-project-without-checking-out-pr.mdx) - pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。
+* [gh secure で GitHub リポジトリのセキュリティ設定を点検する](delivery/(advanced)/(pinning)/harden-github-repository-with-gh-secure.mdx) - コードの検査と別にリポジトリ設定を監査し、既存のrulesetと必要権限を確認して段階的に変更する。
 
 #### 運用
 

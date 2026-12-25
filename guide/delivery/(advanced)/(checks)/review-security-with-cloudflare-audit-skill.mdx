@@ -1,0 +1,69 @@
+---
+type: "Playbook"
+title: "Cloudflare security-audit-skill でセキュリティレビューを構造化する"
+description: "リポジトリの権限境界と脅威モデルを基準に、独立した検証・差分レビュー・増分監査を使い分ける。"
+tags: ["security","agent-skill","code-review","ci","threat-model"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/README.md"
+    title: "Cloudflare security-audit-skill README"
+  - id: "skill"
+    resource: "https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/skills/security-audit/SKILL.md"
+    title: "security-audit SKILL.md"
+  - id: "container"
+    resource: "https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/containers/README.md"
+    title: "Running in a container"
+  - id: "license"
+    resource: "https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/LICENSE"
+    title: "security-audit-skill LICENSE"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## 何を解決するか
+
+Agentによるセキュリティレビューで単に懸念を列挙するだけだと、誤検出・既知の問題の重複・確認範囲の不明確さが残る。Cloudflare security-audit-skillは、1リポジトリに対するセキュリティ監査と差分レビューを、独立した複数のAgentおよび機械可読な報告に結びつけるSkill。MIT。[^readme][^license]
+
+## 目的に応じて実行方法を選ぶ
+
+| モード | 使う場面 | 成果物・限界 |
+| :---- | :---- | :---- |
+| guidance / threat model | 設計相談・脅威モデルの下書き | 所有者が保護対象、権限境界、前提を確認 |
+| diff review | PRの変更 | 差分の問題。過去の全コードの安全性は検査しない |
+| unit review | 既存コード全体または特定範囲 | 単位毎のレビュー、独立した再確認、横断的な調査、baseline |
+| incremental audit | 前回から変わった単位 | 未変更部分の報告を引き継ぎ、同じ問題のIDを維持 |
+| six-phase audit | 高リスク範囲の詳細な監査 | 分離した検証、対象コードの隔離評価、coverage ledger |
+
+既定のunit reviewとdiff reviewは対象コードを実行せず、静的なソース調査を行う。概要確認・独立した再評価・根拠の記述を区別する。未確認の外部前提は条件付き、隔離して再現できないものは未検証とする。[^readme][^skill]
+
+## 導入する前に
+
+Node.js 18以上とGit、対応ハーネスのAgentとSubAgentが必要。公式Skillを確認したコミットで固定し、ハーネスの対応ディレクトリへ導入する。上流はツール変更中に監査が混ざらないようコピーによる固定を推奨している。[^readme]
+
+- 自分が監査を許可された対象だけを利用する。対象のリポジトリの外でAgentを起動し、対象の設定や指示を自動ロードしない。
+- disposable containerまたはVMを用意し、リポジトリはread-only、出力専用ディレクトリのみ書き込み可とする。
+- 本番秘密、ホストHOME、Docker socket、他のプロジェクトの認証情報は渡さない。モデルプロバイダへのコード送信の可否は所有者が確認する。
+- コンテナの標準bridgeは外部通信を制限しない。必要なネットワーク制限は別に設ける。対象コードを動かす詳細監査はAgentのコンテナとは別の隔離されたテスト環境で、ネットワークと資源を制限する。
+- 確認時点の公式コンテナkitではCodexのネストしたsandboxに制約が報告されている。ホストの権限を緩めて回避しない。[^container]
+
+## Agentのレビュー手順
+
+1. 対象SHA、保護対象、想定利用者、認証・認可・データの境界を確認する。脅威モデルを人間がレビューする。
+2. 静的な事前計画で範囲、対象Agent数、時間・費用、見えていない構成情報を確認する。
+3. コードを区切って調査する。候補はファイル位置・守るべき境界・影響・修正の最小範囲を構造化する。別Agentが証拠と評価を確認し、未確定のものを区別する。
+4. FINAL-REPORT.md、final.json、findings.json、SARIF、baseline.json等を適切な出力先に保存し、所有者が確認する。未修正の脆弱性や内部構成を含むためpublic artifactへ公開しない。
+5. 必要な修正を別PRで行い、回帰テスト・通常のCI・再監査で根拠を確認する。
+
+公式の測定例では中規模repoのfull auditが数時間・数十ドル規模になる場合があり、6段階の詳細監査はさらに高コスト。結果はAgentやモデルによって変わる。無料であることや網羅的検出を保証するものではない。[^readme]
+
+## CIへの組み込み
+
+まずリポジトリの全体監査でbaselineを作り、PRはdiff、default branchの更新や一定期間の変更はincremental、リリース前の重要範囲はfullという選択肢を検討する。既存問題をbaselineに記録して新しい欠陥と区別するが、既存の重大な問題は別途修正計画を持つ。人間のレビュー、既存の依存スキャン、秘密検出、静的解析、認証・認可のテストを置き換えない。
+
+このガイドは上流資料を調べた結果であり、Skillをインストールして監査を実行した結果ではない。まず許可済みの小規模リポジトリで、読み取り範囲・費用・誤検出率・レポート形式をPoCとして評価する。
+
+→ [GitHubの設定を点検する](../(pinning)/harden-github-repository-with-gh-secure.mdx)、[テスト計画の独立レビュー](../../../harness/(advanced)/(verification)/review-test-plan-before-implementation.mdx)。
+
+[^readme]: [Cloudflare security-audit-skill README](https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/README.md)
+[^skill]: [security-audit SKILL.md](https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/skills/security-audit/SKILL.md)
+[^container]: [Running in a container](https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/containers/README.md)
+[^license]: [security-audit-skill LICENSE](https://github.com/cloudflare/security-audit-skill/blob/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/LICENSE)

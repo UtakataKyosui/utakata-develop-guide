@@ -11,5 +11,9 @@ export default defineMeta({
     "sustainability-quality-gates",
     "verify-wasm-runtime-with-clever-wasm",
     "verify-code-with-code-proof",
+    "verify-behavior-with-tanstack-oracles",
+    "local-first-ci-minimal",
+    "enforce-go-boundaries-with-declscope",
+    "review-security-with-cloudflare-audit-skill",
   ],
 });

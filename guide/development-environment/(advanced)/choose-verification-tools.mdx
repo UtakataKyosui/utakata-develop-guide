@@ -55,6 +55,18 @@ generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
 
 Monid と vgpu は条件付きの導入候補で、ここでは公式資料を確認して用途を整理した段階。外部 API を利用しない場合は Monid を導入しない。無料枠やレートは変わるため採用時に公式情報を読み直し、想定外の課金や秘密情報の外部送信を防ぐ。
 
+## 追加の目的別候補
+
+| 目的 | 参照 |
+| :---- | :---- |
+| ファイル内容の識別と処理境界 | [anyfiles / Magika](../../web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) |
+| 実装と独立モデルの比較 | [TanStack Oracles](../../delivery/(advanced)/(checks)/verify-behavior-with-tanstack-oracles.mdx) |
+| Goの内部境界 | [declscope](../../delivery/(advanced)/(checks)/enforce-go-boundaries-with-declscope.mdx) |
+| ローカルとCIの検証配分 | [Local-first / CI-minimal](../../delivery/(advanced)/(checks)/local-first-ci-minimal.mdx) |
+| GitHub設定の監査 | [gh secure](../../delivery/(advanced)/(pinning)/harden-github-repository-with-gh-secure.mdx) |
+| Agentによるセキュリティレビュー | [Cloudflare security-audit-skill](../../delivery/(advanced)/(checks)/review-security-with-cloudflare-audit-skill.mdx) |
+| 日本語の端末内音声合成 | [chibi-runtime / chibi-yomi / chibi-tts](../../web-app/(advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx) |
+
 ## Wasm をいつ使うか
 
 WebAssembly はバイナリ形式の実行基盤で、ブラウザ、サーバー、プラグインの移植可能なコンパイルターゲットになり得る。[^wasm] Rust/Go のコード全体を移植するのではなく、計算が重い純粋ロジック、エディター、解析、画像処理等の独立した部分を候補にする。
