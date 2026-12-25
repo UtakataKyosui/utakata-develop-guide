@@ -1,0 +1,117 @@
+---
+type: "Playbook"
+title: "Go で API バックエンドを立ち上げる"
+description: "標準ライブラリを出発点に、API契約、テスト可能な処理、DB、CI、観測性を構築する。"
+tags: ["go","backend","http","openapi"]
+sources:
+  - id: "go"
+    resource: "https://go.dev/doc/tutorial/create-module"
+    title: "Go Modules Tutorial"
+  - id: "http"
+    resource: "https://github.com/golang/go/blob/9affd0ffedd88def8409d99a04ac54a53fec1dc1/src/net/http/server.go"
+    title: "Go net/http server"
+  - id: "test"
+    resource: "https://github.com/golang/go/blob/9affd0ffedd88def8409d99a04ac54a53fec1dc1/src/net/http/httptest/httptest.go"
+    title: "Go httptest"
+  - id: "wasm"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(server)/go-wasm-worker-with-durable-object.mdx"
+    title: "Go/Wasm の実例"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## 選定の考え方
+
+Go はシンプルな HTTP サービスや CLI、並行 I/O を扱うサービスの候補にする。初めは net/http と標準ライブラリを中心にし、複雑なルーティング、DB クエリの生成、マイグレーション管理が必要になったら Chi、Echo、sqlc、goose などを選定する。特定のライブラリの採用を前提にしない。
+
+## 1. 最小のサーバー
+
+使用する Go の版を固定し、空のディレクトリでモジュールを初期化する。[^go]
+
+```bash
+mkdir go-api
+cd go-api
+go mod init example.com/go-api
+```
+
+main.go:
+
+```go
+package main
+
+import (
+    "log"
+    "net/http"
+    "time"
+)
+
+func health(w http.ResponseWriter, r *http.Request) {
+    w.WriteHeader(http.StatusOK)
+    _, _ = w.Write([]byte("ok"))
+}
+
+func main() {
+    mux := http.NewServeMux()
+    mux.HandleFunc("GET /healthz", health)
+    srv := &http.Server{
+        Addr: "127.0.0.1:8080",
+        Handler: mux,
+        ReadHeaderTimeout: 5 * time.Second,
+    }
+    log.Fatal(srv.ListenAndServe())
+}
+```
+
+Go 1.22 以降のメソッド付きパターンを利用する。[^http] これはローカルの動作確認用であり、本番用の認証、graceful shutdown、タイムアウト全般、TLS、設定は後から追加する。
+
+```bash
+go run .
+# 別ターミナル
+curl --fail http://127.0.0.1:8080/healthz
+```
+
+handler のテストは httptest.NewRecorder / NewRequest 等を使い、外部ネットワークなしで HTTP の応答を確認する。[^test]
+
+## 2. 構造を分ける
+
+機能が増えてから次の構成へ移す。
+
+```text
+cmd/api/main.go      # 構築と起動
+internal/
+  domain/            # ルール・型
+  usecase/           # 業務処理
+  transport/http/    # HTTP 変換・認証
+  repository/        # DB アダプター
+migrations/
+openapi/
+```
+
+context によるキャンセル、明示的なエラー、テストダブルを使える境界を設ける。API と DB の扱いを切り離し、入力の検証と認可は境界上で確認する。OpenAPI の契約から TypeScript クライアントを作り、フロントに手書きの重複型を増やさない。
+
+## 3. 検証と Agent の使い方
+
+```bash
+go fmt ./...       # 修正用。CI では gofmt -l の非空を失敗にする
+go vet ./...
+go test ./...
+go build ./...
+```
+
+CI の通常チェックは整形の確認、vet、テスト、ビルド、契約とマイグレーションの差分。競合が問題になるコードは対応する環境で go test -race を追加し、入力パーサは fuzzing を検討する。テスト用 DB のみを使用し、権限を絞る。外部接続はモックまたは専用テストサービスで確認する。
+
+Agent に HTTP 契約、context、エラー分類、トランザクション境界、ログの扱いを Skill として伝える。ヘルスチェック、request ID、構造化ログ、メトリクスを必要な段階で追加する。
+
+## 4. 配備
+
+コンテナやバイナリ配布を初期候補にする。Wasm / Workers を選ぶのはホスト API・バイナリサイズ・並行処理の制限まで確かめた場合のみ。Go を Wasm にして Worker と組み合わせる実例があるが、一般の Go サーバーに無条件で適用できない。[^wasm]
+
+→ [API 契約](../../web-app/(basics)/(api)/openapi-contract-and-generated-code-check.mdx)、[Go/Wasm と Durable Object](../../web-app/(advanced)/(server)/go-wasm-worker-with-durable-object.mdx)、[パイプライン](../../delivery/pipeline-layout.mdx)。
+
+## 完了条件
+
+ローカルのヘルスチェックと業務 API 1つ、入力不正時の応答、テスト、ビルドが通る。DB を使う場合は初期化とマイグレーションの再現性、DB 統合テスト、配備前の復旧方法が分かる。
+
+[^go]: [Go Modules Tutorial](https://go.dev/doc/tutorial/create-module)
+[^http]: [Go net/http server](https://github.com/golang/go/blob/9affd0ffedd88def8409d99a04ac54a53fec1dc1/src/net/http/server.go)
+[^test]: [Go httptest](https://github.com/golang/go/blob/9affd0ffedd88def8409d99a04ac54a53fec1dc1/src/net/http/httptest/httptest.go)
+[^wasm]: [Go/Wasm の実例](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(server)/go-wasm-worker-with-durable-object.mdx)

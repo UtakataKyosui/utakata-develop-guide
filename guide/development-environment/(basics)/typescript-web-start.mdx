@@ -1,0 +1,92 @@
+---
+type: "Playbook"
+title: "TypeScript で Web アプリの開発環境を作る"
+description: "React/Vite を入口に、設計、型、契約、業務処理、UI検証、配備までを順に組み立てる。"
+tags: ["typescript","react","vite","effect","web"]
+sources:
+  - id: "vite"
+    resource: "https://github.com/vitejs/vite/blob/744c1c3c6a98234674b51a081467c4c17e16337f/docs/guide/index.md"
+    title: "Vite Getting Started"
+  - id: "web"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/single-worker-app-layout.mdx"
+    title: "Web アプリ構成の実例"
+  - id: "api"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(basics)/(api)/openapi-contract-and-generated-code-check.mdx"
+    title: "OpenAPI の契約"
+  - id: "ui"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(ui)/research-ui-before-implementation.mdx"
+    title: "UI Research"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## スタックを決める
+
+本コースでは「ブラウザでまず動く」「Agent と人間が同じ検査を走らせる」「必要なら Tauri へ移る」を優先する。React + TypeScript + Vite を静的な画面の初期候補にし、SSR が必要なら TanStack Start / Next.js 等を比較する。静的配布可能な部分とサーバー専用部分を明示する。
+
+| 関心 | 初期候補 | 追加条件 |
+| :---- | :---- | :---- |
+| UI | React、Vite、意味トークン、アクセシブルなコンポーネント | TanStack Router、shadcn/ui 等 |
+| 型と検証 | TypeScript strict、Zod または Effect Schema | 外部 I/O の境界の検証 |
+| 状態 | コンポーネント状態から開始 | TanStack Query（サーバー状態） |
+| エラー | 判別可能な型、境界で統一 | Effect を採用する場合は版を固定し、非同期・失敗を統一 |
+| API | OpenAPI と生成クライアント | API が必要な場合のみ |
+| 検査 | formatter / lint、tsc、Vitest、Playwright | reg-cli、a11y 検査、VRT |
+| 配備 | 静的配布、必要なら Workers や Node サーバー | SSR、DB、認証、監視 |
+
+同じ役割のツールを無条件で同時導入しない。既存の Vite+ 構成を使う場合は、その検証入口に揃える。
+
+## 1. 起動できる最小構成
+
+以下は新規 SPA を作る例。Vite の公式テンプレートを使い、実際に選んだバージョン・lockfile をコミットする。[^vite]
+
+```bash
+pnpm create vite web-app --template react-ts
+cd web-app
+pnpm install
+pnpm dev
+# サーバー停止後
+pnpm build
+```
+
+使用する Node.js は選んだ Vite が要求する条件を確認し、CI とローカルで統一する。初期化後、package.json の実際のスクリプトを確認し、check/test/verify を追加する。
+
+## 2. 画面とロジックの分離
+
+```text
+src/
+  app/          # ルーティング・組み立て
+  components/   # UI 部品
+  features/     # ユースケース
+  domain/       # 純粋な型・計算
+  api/          # 外部 API と生成クライアント
+  platform/     # ブラウザ・Tauri の違いを隠す
+tests/
+openapi/        # API を持つとき
+```
+
+依存は app から内側の domain に向け、domain は React、HTTP、DB、端末 API を知らない。実例では API 契約を原本とし、画面とサーバーの境界を生成物で合わせている。[^web][^api] Effect を導入する場合、既存チームの設計と導入バージョンを確認し、エラー型、サービス注入、scope、Promise 境界のパターンを Skill にする。
+
+## 3. UI を設計して実装する
+
+UI Research で参考例と根拠を集め、利用目的、状態（空・読込・失敗・成功）、画面サイズ、キーボード操作、色と余白を設計する。[^ui] Agent の出力はスクリーンショットで確認し、デザインを仕様に記録する。既存の UI コンポーネントで実現できる部分は使い回す。
+
+1つの縦断機能（例: アイテムの登録、一覧、編集）をデータが永続化するところまで作る。大規模な画面を先に生成しない。
+
+## 4. 検証と配備
+
+- 型、lint、ユニットテスト（純粋関数、入力、失敗）。
+- UI の実操作（Playwright）、アクセシビリティ、モバイル幅とテーマ。
+- 契約の再生成差分、必要なら API 統合テスト。
+- reg-cli は画像差分、vgpu は GPU 描画を扱う場合の候補。通常のフォームに GPU ライブラリを追加する必要はない。
+- 本番相当の build と、デモ環境での E2E。秘密はサーバー側だけに置く。
+
+→ [Vite+ の検査構成](../../monorepo/(basics)/vite-plus-toolchain.mdx)、[API 契約](../../web-app/(basics)/(api)/openapi-contract-and-generated-code-check.mdx)、[UI Research](../../web-app/(advanced)/(ui)/research-ui-before-implementation.mdx)、[reg-cli](../../delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx)。
+
+## 完了条件
+
+新規 checkout で起動・verify・build ができ、1つの機能の成功と失敗がブラウザで再現できる。ネイティブ化を予定する場合は特に、Node 専用 API を WebView で直接呼ばず、端末操作を platform の境界に分離する。
+
+[^vite]: [Vite Getting Started](https://github.com/vitejs/vite/blob/744c1c3c6a98234674b51a081467c4c17e16337f/docs/guide/index.md)
+[^web]: [Web アプリ構成の実例](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/single-worker-app-layout.mdx)
+[^api]: [OpenAPI の契約](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(basics)/(api)/openapi-contract-and-generated-code-check.mdx)
+[^ui]: [UI Research](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(ui)/research-ui-before-implementation.mdx)

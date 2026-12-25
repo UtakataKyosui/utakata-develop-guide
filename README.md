@@ -1,6 +1,6 @@
 # utakata-develop-guide
 
-UtakataKyosui が個人開発で使っている構成と、それを支えるテクニックをまとめたガイドです。[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)（OKF）v0.3 の書き方に沿った MDX で書き、[Blume](https://github.com/haydenbleasel/blume) でサイトにしています。
+人と AI Agent が同じ手順で再現可能な開発環境を構築し、実装・検証・配備まで進められるようにするためのガイドです。UtakataKyosui の公開リポジトリで得た手法と、条件付きの導入候補を区別してまとめています。[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)（OKF）v0.3 の書き方に沿った MDX で書き、[Blume](https://github.com/haydenbleasel/blume) でサイトにしています。
 
 ## 構成
 
@@ -23,6 +23,7 @@ OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset と�
 
 | 分類 | 対象 |
 | :---- | :---- |
+| `development-environment` | AI Agent 開発環境の導入と目的別のコース |
 | `harness` | コーディングエージェントのハーネス |
 | `web-app` | Web アプリ（画面、API の契約、サーバー、定期処理） |
 | `monorepo` | モノレポ |
@@ -30,6 +31,10 @@ OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset と�
 | `cli` | CLI |
 | `delivery` | CI、配備、運用 |
 | `publishing` | 記事、書籍、動画 |
+
+初めて読む場合は [環境構築の全体像](guide/development-environment/agent-ready-environment-layout.mdx) から始めてください。TypeScript Web、Tauri、Go/Rust API、Agent ハーネスのコースから必要なものを選びます。
+
+今後のコース拡充とサンプルの検証単位は [ROADMAP.md](ROADMAP.md) を参照してください。
 
 ## 書き方
 

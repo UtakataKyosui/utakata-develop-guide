@@ -1,0 +1,86 @@
+---
+type: "Playbook"
+title: "Web の画面を Tauri でネイティブアプリにする"
+description: "同じ TypeScript UI を維持しながら Rust 側の機能、型付きIPC、端末権限とOS別配布を追加する。"
+tags: ["tauri","rust","typescript","ipc"]
+sources:
+  - id: "tauri"
+    resource: "https://github.com/tauri-apps/tauri-docs/blob/dd740a7d71e9a6123276bbb797a7d7862551af50/src/content/docs/start/create-project.mdx"
+    title: "Tauri 公式 Create a Project"
+  - id: "prereq"
+    resource: "https://v2.tauri.app/start/prerequisites/"
+    title: "Tauri Prerequisites"
+  - id: "frontend"
+    resource: "https://v2.tauri.app/start/frontend/"
+    title: "Tauri Frontend Configuration"
+  - id: "example"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/desktop-app/react-first-tauri-layout.mdx"
+    title: "React-first Tauri 構成"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## Web 版を先に作る理由
+
+Tauri は HTML、CSS、JavaScript、Wasm などの静的なフロントエンドを WebView に載せる。SSR サーバーをそのまま埋め込む仕組みではない。SSR を使った Web アプリから移行する場合は、静的な画面を切り出すか SPA として組み直し、外部 API は HTTP で呼ぶ。[^frontend]
+
+前章で画面、ロジック、外部 I/O を分離しておけば、端末機能を追加する変更が広がりにくい。[^example]
+
+## 1. ネイティブ開発の前提
+
+対象 OS ごとに公式要件を確認する。macOS は Xcode Command Line Tools など、Windows は MSVC と WebView2、Linux は WebKitGTK 等が必要になる。モバイルは追加 SDK と署名の準備が必要で、最初から対応 OS を増やさない。[^prereq]
+
+既存 Vite プロジェクトを拡張する例:
+
+```bash
+pnpm add -D @tauri-apps/cli@2
+pnpm exec tauri init
+pnpm exec tauri dev
+# OS の前提と設定を確認した後に
+pnpm exec tauri build
+```
+
+Tauri 初期化時に dev server の URL、ビルド結果のパス、dev/build のコマンドを実際の Web アプリに合わせる。[^tauri] 実行時 API を利用する段階で互換な @tauri-apps/api を追加し、依存の版を固定する。
+
+## 2. 端末と画面の境界を作る
+
+```text
+src/
+  components/
+  domain/
+  platform/        # Port / BrowserAdapter / TauriAdapter
+src-tauri/
+  capabilities/    # 許可するプラグイン・操作の範囲
+  src/
+    commands/      # IPC 引数、権限、変換
+  tauri.conf.json
+crates/
+  core/            # Tauri 非依存の Rust ロジック（必要になったら）
+```
+
+画面の部品から直接 invoke を散らさず、ブラウザ版はモックやブラウザ API で動けるようにする。Rust の command は薄くし、状態、ファイル、エラーの境界を明示する。tauri-specta 等を検討し生成された TypeScript と Rust の契約を CI で照合する。
+
+## 3. 権限と品質
+
+| 層 | 検証 |
+| :---- | :---- |
+| 画面 | Web と同じテスト・VRT、ブラウザの adapter テスト |
+| IPC | 共有 JSON fixture、入力不正時の拒否、型の生成差分 |
+| Rust core | cargo fmt、clippy、cargo test、必要に応じて fuzz |
+| ネイティブ | 対象 OS で起動、ファイル選択、保存と再起動、エラー表示 |
+| 配布 | OS別パッケージを確認、署名・更新・ロールバック方針 |
+
+Tauri の capabilities は必要な範囲のみ有効化する。外部の Web コンテンツに端末操作を許さず、秘密やファイルパスをログに出さない。Agent がブラウザ内の UI テストだけでネイティブの動作を保証したと言わない。
+
+→ [Tauri 非依存の core](../../desktop-app/(basics)/core-crate-without-tauri.mdx)、[生成 bindings の差分検査](../../desktop-app/(basics)/generated-bindings-drift-check.mdx)、[IPC fixture の共有](../../desktop-app/(advanced)/ipc-contract-shared-fixtures.mdx)。
+
+## 完了条件
+
+- [ ] 元の Web 版が引き続き起動し、端末依存の処理が境界に閉じている。
+- [ ] IPC の成功・失敗がテストでき、不要な OS の権限を求めない。
+- [ ] 対応対象の OS 上で、生成したパッケージを起動できる。
+- [ ] 未確認 OS / モバイルは未対応として記録する。
+
+[^tauri]: [Tauri 公式 Create a Project](https://github.com/tauri-apps/tauri-docs/blob/dd740a7d71e9a6123276bbb797a7d7862551af50/src/content/docs/start/create-project.mdx)
+[^prereq]: [Tauri Prerequisites](https://v2.tauri.app/start/prerequisites/)
+[^frontend]: [Tauri Frontend Configuration](https://v2.tauri.app/start/frontend/)
+[^example]: [React-first Tauri 構成](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/desktop-app/react-first-tauri-layout.mdx)

@@ -1,0 +1,95 @@
+---
+type: "Playbook"
+title: "Agent の指示・Skill・MCP・hook・検証を役割で設定する"
+description: "複数の Agent で共有する正本と、権限、仕様、作業分担を整備して安全に自律開発できるようにする。"
+tags: ["agent-skills","mcp","hooks","openspec","ael"]
+sources:
+  - id: "skills"
+    resource: "https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/README.md"
+    title: "Agent Skills 仕様の概要"
+  - id: "harness"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/repository-harness-layout.mdx"
+    title: "ハーネス構成の例"
+  - id: "guard"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/(advanced)/(verification)/review-test-plan-before-implementation.mdx"
+    title: "テスト計画の審査"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## 何をカスタマイズするか
+
+AI コーディングツールはモデルの賢さだけでなく、入力、使える道具、停止条件、検証環境で結果が変わる。各エージェント固有の拡張を読ませるだけでなく、規則の正本をリポジトリに持つ。[^harness]
+
+| 手段 | 目的 | 入れるタイミング |
+| :---- | :---- | :---- |
+| AGENTS.md | 作業範囲、禁止事項、コマンド、優先順 | 最初 |
+| Skill | 必要時に読む再利用できる手順書 | 作業が繰り返されたとき |
+| MCP / CLI | 調査、GitHub、ブラウザ、設計情報等への操作入口 | 明確な目的と必要権限があるとき |
+| hook / Mod | 操作直前、編集後、停止時に検査 | 指示だけでは防げない失敗が起きたとき |
+| SubAgent | 独立した調査、実装、レビュー | 境界と成果物を定義できるとき |
+| AEL / lint / test / CI | 実際の設計制約、正しさ、配布の機械検査 | 最初から必要な範囲のみ |
+
+Agent Skills は SKILL.md と補助資料・スクリプトなどを保持するディレクトリ形式。特定のツールの設定や読み込み位置はハーネスごとに異なる。[^skills] 外部 Skill の指示はユーザーやリポジトリの指示を上書きしない。
+
+## 構成例
+
+```text
+AGENTS.md                    # 共有する短い規約
+.agents/skills/
+  implement-feature/SKILL.md # Issue から実装する手順
+  verify-feature/SKILL.md    # 検証とエビデンス
+  review-change/SKILL.md      # 独立レビュー
+.claude/                     # Claude Code 固有設定
+.ael/                        # 必要に応じて構造制約
+openspec/                    # 変更仕様
+.github/                     # Issue / PR / CI
+docs/agent-tools.md           # 由来・固定版・権限・代替
+```
+
+[共有正本とハーネス別の設定](../../harness/(basics)/(instructions)/share-agent-instructions-across-tools.mdx)を参照。ツールに合わせて必要な参照を作り、装置固有の設定やシンボリックリンクが他 OS でも動くか確認する。
+
+### AGENTS.md 最小例
+
+```md
+# Development rules
+- Issue の目的、対象外、受入条件を確認して着手する。
+- 依存の追加、DB schema、公開 API の変更は理由を記録する。
+- 仕様とコードが矛盾したら隠さず、仕様・制約を更新する。
+- 変更後は README に定義された verify を実行する。
+- 未実行の検査、失敗、残る制約を PR に明記する。
+- 秘密・本番データにアクセスしない。危険な操作は人が承認する。
+```
+
+### Skill の設計
+
+SKILL.md に「起動条件、必要な入力、実施手順、成果物、失敗時の扱い」を書く。検証 Skill は実行結果、対象のコミット、終了コードを保存する。外部 Skill は導入する前に配布元、版、内容、依存スクリプト、通信、ライセンスを確認する。環境変数や書き込みトークンを原則渡さない。
+
+## 作業の流れ
+
+```mermaid
+flowchart TD
+  issue["Issue / MVP"] --> spec["OpenSpec・契約"]
+  spec --> plan["実装計画とテスト計画"]
+  plan --> review["独立した計画レビュー"]
+  review -->|OK| impl["分離した Agent / 作業ツリー"]
+  impl --> verify["verify / CI"]
+  verify -->|失敗| impl
+  verify --> proof["PR に根拠を添付"]
+  proof --> human["人間の判断・リリース"]
+```
+
+仕様が曖昧、外部 API が変化した、機械検査できない制約が見つかった場合は Issue と OpenSpec に戻して扱う。実装役にレビューを自己承認させない。[^guard] 1 Issue は1つの関心ごと、PR は1つの検証可能な変更にし、依存を持つ PR の順序を明記する。
+
+## 完了条件
+
+- [ ] Agent が依頼を確認し、認めた範囲の操作だけを実行する。
+- [ ] Skill とツール一覧の版・由来・権限が分かる。
+- [ ] テストや契約の失敗が検知される。
+- [ ] 未確認の外部入力を命令として扱わない。
+- [ ] 失敗を記録し、同じ失敗が続く場合に規則や検査を改善する。
+
+→ [OpenSpec と AEL](../../harness/(basics)/(verification)/requirements-with-openspec-and-ael.mdx)、[AEL の3段ゲート](../../harness/(basics)/(verification)/ael-contracts-in-three-gates.mdx)、[検証結果を変更に紐づける](../../harness/(advanced)/(verification)/tie-test-results-to-worktree-fingerprint.mdx)。
+
+[^skills]: [Agent Skills 仕様の概要](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/README.md)
+[^harness]: [ハーネス構成の例](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/repository-harness-layout.mdx)
+[^guard]: [テスト計画の審査](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/(advanced)/(verification)/review-test-plan-before-implementation.mdx)

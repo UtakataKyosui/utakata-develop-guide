@@ -1,0 +1,73 @@
+---
+type: "Architecture"
+title: "AI Agent と開発するための環境の全体像"
+description: "人と Agent が同じ手順で構築・実行・検証できる開発環境を設計し、目的別の最小構成と拡張の順番を決める。"
+tags: ["agentic-engineering","development-environment","architecture"]
+sources:
+  - id: "harness"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/repository-harness-layout.mdx"
+    title: "既存のハーネス構成"
+  - id: "pipeline"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/pipeline-layout.mdx"
+    title: "検証から配備までの構成"
+  - id: "devcontainer"
+    resource: "https://github.com/devcontainers/spec/blob/c95ffeed1d059abfe9ffbe79762dc2fa4e7c2421/README.md"
+    title: "Development Container Specification"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## 目指すもの
+
+AI Agentを使うからといって、開発の全工程を Agent に委ねるわけではない。重要なのは、Agent が作業を開始でき、仕様を理解し、変更前後を自分で比較し、結果を人間に説明できる環境を先に作ること。言語・フレームワーク・LLM の選択より、再現性、変更の境界、検証の入口を優先する。
+
+この章は既存の手法集を使って環境を立ち上げるための読み順。現在の推奨案であり、どの構成も実際にそのまま一括導入済みという意味ではない。新しいプロジェクトでは、必要なものだけ選び、理由と代替案を残す。
+
+## 開発環境の5層
+
+```mermaid
+flowchart TD
+  a["要求・Issue・MVP"] --> b["仕様と設計契約"]
+  b --> c["固定された実行環境"]
+  c --> d["実装・Agent harness"]
+  d --> e["機械検証・独立レビュー"]
+  e --> f["配布・監視・改善"]
+  e -->|不足を発見| b
+  f -->|失敗・知見| a
+```
+
+| 層 | 正本 | 完了条件 |
+| :---- | :---- | :---- |
+| 実行環境 | バージョン設定・lockfile・Dev Container | 新規 checkout から同じ検査が動く |
+| 要求・契約 | Issue・OpenSpec・OpenAPI・ADR | 受入条件と変更範囲が機械または人で確認できる |
+| Agent | AGENTS.md・Skill・権限・hook | 人に確認すべき操作が分かれ、ツール出力を読める |
+| 品質 | verify・テスト・CI | 変更したコミットで必要な検査に合格する |
+| 運用 | リリース・監視・ロールバック | 検証した成果物を配布し、障害時に戻せる |
+
+指示を読むことと、破ったら失敗する検査を区別する。人間、Agent、CI で同じ入口を呼ぶ。[^harness][^pipeline] Dev Container は実行環境を合わせる候補だが、それだけで強い隔離が成立するわけではない。[^devcontainer]
+
+## 作るものから選ぶ
+
+| 作りたいもの | 基本構成の候補 | 追加する判断 |
+| :---- | :---- | :---- |
+| Web アプリ | TypeScript、React、Vite、必要に応じて TanStack、Effect | SSR やエッジを使うか、API を分けるか |
+| ネイティブアプリ | Web 画面 + Tauri + Rust | 端末権限、IPC、OS ごとのビルド |
+| Go バックエンド | Go、net/http、PostgreSQL、OpenAPI | Chi や Echo、sqlc 等は必要に応じて |
+| Rust バックエンド | Rust、Axum/Tokio、PostgreSQL、OpenAPI | Loco や SeaORM、SQLx の必要性 |
+| モノレポ | workspace + 共通 verify | 多言語・依存タスクが増えたら moon 等 |
+| CLI | Go または Rust、構造化出力 | 運用者と Agent の両方に使える入口 |
+
+全部を導入する必要はない。まず1つの利用者の目的を1つの動く機能で満たすことを MVP にする。Web を作る場合、Tauri への移植が前提なら静的に配れる画面を優先する。DB やサーバーが不要なら入れない。
+
+## 進み方
+
+1. [共通環境を整える]((basics)/bootstrap-reproducible-environment.mdx)。
+2. [Agent のカスタマイズ]((basics)/configure-agent-harness.mdx)を最低限だけ実装する。
+3. [TypeScript Web]((basics)/typescript-web-start.mdx)、[Tauri]((basics)/web-to-tauri-start.mdx)、[Go]((basics)/go-backend-start.mdx)、[Rust]((basics)/rust-backend-start.mdx)のコースを選ぶ。
+4. [品質ゲートと専門ツール]((advanced)/choose-verification-tools.mdx)をリスクに応じて加える。
+5. [検証から配備までのパイプライン](../delivery/pipeline-layout.mdx)を整備し、実際に動作を確認した証拠を PR に残す。
+
+各区切りで、次へ進む条件を満たしたか確かめる。最初から複数の基盤を敷くのではなく、動く縦断機能を完成させてから広げる。
+
+[^harness]: [既存のハーネス構成](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/repository-harness-layout.mdx)
+[^pipeline]: [検証から配備までの構成](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/pipeline-layout.mdx)
+[^devcontainer]: [Development Container Specification](https://github.com/devcontainers/spec/blob/c95ffeed1d059abfe9ffbe79762dc2fa4e7c2421/README.md)
