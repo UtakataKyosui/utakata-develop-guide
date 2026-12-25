@@ -1,0 +1,59 @@
+---
+type: Playbook
+title: "View Transitions とスムーススクロールを「動きを減らす」設定に追従させる"
+description: "ページ遷移の演出は CSS の View Transitions で、慣性スクロールは動的 import で足し、prefers-reduced-motion のときはどちらも止める。"
+tags: ["css", "view-transitions", "accessibility", "react"]
+sources:
+  - id: "css"
+    resource: "https://github.com/UtakataKyosui/void-portfolio/blob/895dd6aeb07a93f8fa3cc6fbb19d1c1b0cbeec89f3e4c8de519c13cbe7675c46/src/index.css#L292-L334"
+    title: "void-portfolio index.css（View Transitions）"
+  - id: "names"
+    resource: "https://github.com/UtakataKyosui/void-portfolio/blob/895dd6aeb07a93f8fa3cc6fbb19d1c1b0cbeec89f3e4c8de519c13cbe7675c46/src/lib/view-transition.ts"
+    title: "void-portfolio view-transition.ts"
+  - id: "component"
+    resource: "https://github.com/UtakataKyosui/void-portfolio/blob/895dd6aeb07a93f8fa3cc6fbb19d1c1b0cbeec89f3e4c8de519c13cbe7675c46/src/components/smooth-scroll.tsx"
+    title: "void-portfolio smooth-scroll.tsx"
+  - id: "lenis"
+    resource: "https://github.com/UtakataKyosui/void-portfolio/blob/895dd6aeb07a93f8fa3cc6fbb19d1c1b0cbeec89f3e4c8de519c13cbe7675c46/src/lib/smooth-scroll.ts"
+    title: "void-portfolio smooth-scroll.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+ページをまたぐ演出や慣性スクロールは、動きに弱い人には負担になり、キーボード操作の位置もずれやすい。void-portfolio では演出を後付けにして、設定に応じて外せるようにしている。
+
+## ページ遷移
+
+再読み込みを伴う移動は `@view-transition` に任せ、動きを減らす設定ではないときだけ有効にする。[^css]
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+```
+
+一覧のカードと詳細ページを同じ要素としてつなぐには、両方に同じ `view-transition-name` を付ける。名前はページ内で重複できないので、`work-card-` に作品の slug を足した名前を 1 つの関数で作り、両方のページから呼ぶ。[^names]
+
+ヘッダーは移動の前後で同じ位置にあるので、古い側を `display: none`、新しい側を `animation: none` にして、重なって薄く見えるのを防いでいる。背景にはあえて名前を付けない。名前を付けると背景だけが手前に描かれ、背景の抜けた画面が見えてしまうためだとコメントにある。[^css]
+
+## 慣性スクロール
+
+`SmoothScroll` は `matchMedia` の `change` を購読し、設定が切り替わったらその場で付け外しする。ライブラリの Lenis は動的 `import()` で読み、読み込み中に設定が変わったときは `AbortController` で取り付けをやめる。読み込みに失敗しても CSS の `scroll-behavior` が残る。[^component]
+
+取り付ける側では次の点も扱っている。[^lenis]
+
+- ページ内リンクの移動が終わったら、移動先に `tabindex="-1"` を付けてフォーカスを移す
+- ダイアログが背面のスクロールを止めている間は Lenis も止め、閉じてから移動を再開する
+- Ctrl や Command を押したクリックは横取りしない
+
+## 注意点
+
+Lenis の停止は、ダイアログが `body` に付ける `data-scroll-locked` 属性を `MutationObserver` で見て判断している。別のダイアログライブラリに替えると属性名が変わり、背面が動いてしまう可能性がある（推測）。
+
+[^css]: void-portfolio index.css（View Transitions）
+[^names]: void-portfolio view-transition.ts
+[^component]: void-portfolio smooth-scroll.tsx
+[^lenis]: void-portfolio smooth-scroll.ts

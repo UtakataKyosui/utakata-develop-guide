@@ -1,0 +1,49 @@
+---
+type: Playbook
+title: "Cloudflare Access の JWT を Worker でも検証し、設定漏れのときは閉じる"
+description: "Access の手前の保護だけに頼らず、Worker 側で署名・発行者・対象を確かめ、必要な設定が 1 つでも欠けていれば 503 を返す。"
+tags: ["cloudflare-access", "cloudflare-workers", "jwt", "security"]
+sources:
+  - id: "devpulse"
+    resource: "https://github.com/UtakataKyosui/DevPulse/blob/70529abf8032fe9dd6b2e6cc9ed273c4665f2fe2/apps/worker/src/admin-auth.ts"
+    title: "DevPulse admin-auth.ts"
+  - id: "item"
+    resource: "https://github.com/UtakataKyosui/MyItemAPI/blob/b87c9599f2e87bafc625cb868fbc64dd64e33d79/src/access.ts"
+    title: "MyItemAPI access.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Cloudflare Access で管理画面を守っていても、Access の対象から漏れたホスト名やパスがあれば素通りになる。DevPulse と MyItemAPI は、Access が付ける JWT を Worker の中でも検証している。
+
+## やり方
+
+MyItemAPI は Hono の `verifyWithJwks` を使う。鍵の取得先は設定した Access のチームに固定し、JWT の中に書かれた URL は使わない。発行者は `cloudflareaccess.com` の形に合うかを先に調べ、アルゴリズムは RS256 だけを許す。[^item]
+
+```ts
+// 抜粋
+const claims = await verifyWithJwks(token, {
+  jwks_uri: `${issuer}/cdn-cgi/access/certs`,
+  allowedAlgorithms: ['RS256'],
+  verification: { iss: issuer, aud: audience },
+})
+```
+
+DevPulse は WebCrypto で自前の検証をしていて、次の点も見ている。[^devpulse]
+
+- チームのドメイン、`aud`、許可メールの一覧のどれかが空なら 503 を返す。設定を忘れて公開される事故を防ぐ
+- 公開鍵は 10 分キャッシュし、検証に失敗したら取り直して 1 回だけやり直す。鍵の入れ替えに追従するため
+- パスの判定は小文字にそろえてから前方一致で見る。`/Admin` のような表記の揺れで漏れない
+- ローカル開発用の迂回は、専用の変数が `1` で、かつホスト名がループバックのときだけ効く
+
+## 選び方
+
+自前の検証は `exp`、`nbf`、時計のずれまで自分で扱うことになる。Hono を使っているなら `verifyWithJwks` に任せるほうがコードは短い。どちらの場合も、失敗の理由を応答に書かず、401 や 403 だけを返している。
+
+## 注意点
+
+CI からの呼び出しには別の Bearer トークンを使い、管理画面の認証と混ぜないようにとコメントで断っている。[^devpulse]
+
+[^devpulse]: DevPulse admin-auth.ts
+[^item]: MyItemAPI access.ts

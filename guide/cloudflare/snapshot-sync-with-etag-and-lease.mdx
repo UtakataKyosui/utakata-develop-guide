@@ -1,0 +1,66 @@
+---
+type: Playbook
+title: "GitHub のデータを cron で KV に写し、ETag と D1 のリースで無駄と重複を減らす"
+description: "表示時に外部 API を呼ばず定期同期のスナップショットを返し、条件付きリクエスト、同時実行の防止、失敗時の前回値の保持を組み合わせる。"
+tags: ["cloudflare-workers", "kv", "d1", "github-api", "cron"]
+sources:
+  - id: "cards"
+    resource: "https://github.com/UtakataKyosui/UtakataKyosui/blob/6319238789bef5fffda5bef3a4709740f24dc584/card-app/src/data/store.ts"
+    title: "UtakataKyosui card-app data/store.ts"
+  - id: "cron"
+    resource: "https://github.com/UtakataKyosui/UtakataKyosui/blob/6319238789bef5fffda5bef3a4709740f24dc584/card-app/crons/refresh-card-data.ts"
+    title: "UtakataKyosui card-app refresh-card-data.ts"
+  - id: "etag"
+    resource: "https://github.com/UtakataKyosui/DevPulse/blob/70529abf8032fe9dd6b2e6cc9ed273c4665f2fe2/apps/worker/src/etag-cache.ts"
+    title: "DevPulse etag-cache.ts"
+  - id: "sync"
+    resource: "https://github.com/UtakataKyosui/DevPulse/blob/70529abf8032fe9dd6b2e6cc9ed273c4665f2fe2/apps/worker/src/sync.ts"
+    title: "DevPulse sync.ts"
+  - id: "lock"
+    resource: "https://github.com/UtakataKyosui/DevPulse/blob/70529abf8032fe9dd6b2e6cc9ed273c4665f2fe2/apps/worker/src/sync-lock.ts"
+    title: "DevPulse sync-lock.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+プロフィールカードや進捗ダッシュボードが、表示のたびに GitHub API を呼ぶと、遅いうえにレート制限に当たる。UtakataKyosui の card-app と DevPulse は、cron で取得した結果を KV に置き、表示では KV だけを読む。
+
+## 失敗しても前回値を残す
+
+card-app は 6 時間ごとに取得して KV に書く。[^cron] 失敗したときは KV に触らず、ログを出して前回値を返す。KV が空の初回だけは表示時に取りに行き、同じ isolate に来た同時リクエストは取得中の Promise を共有する。[^cards]
+
+```ts
+inflight ??= refreshCardData().finally(() => {
+  inflight = null;
+});
+return inflight;
+```
+
+DevPulse も、レート制限を受けたら再試行せずに中断し、未更新のリポジトリは最後に成功したデータのままにする。[^sync]
+
+## 変わっていないものは 304 で済ませる
+
+DevPulse はパスごとに ETag と本文を KV に置き、次回は `If-None-Match` を付ける。304 なら保存した本文を使う。本文は同期に使う項目だけに削ってから保存する。[^sync] キャッシュの形が古い、または壊れているときは、捨てて空から始める。[^etag] キャッシュの書き込みに失敗しても同期は成功として扱う。[^sync]
+
+## 同時に 1 つだけ動かす
+
+cron と手動の同期が重ならないように、D1 の 1 文でリースを取る。[^lock]
+
+```sql
+INSERT INTO sync_lock (name, lease, lease_until) VALUES (?, ?, ?)
+ON CONFLICT(name) DO UPDATE SET lease = excluded.lease, lease_until = excluded.lease_until
+WHERE sync_lock.lease_until <= ?
+```
+
+変更行数が 1 なら取得できている。期限は、Cron Trigger の実行上限 15 分より長い 20 分にしてあり、途中で落ちても次の実行までに失効する。解放は自分のリース ID が一致するときだけ行う。[^lock]
+
+## 注意点
+
+`inflight` の共有は同じ isolate の中だけで効く。別の isolate からの同時取得は防げないので、重複を必ず避けたい処理には D1 のリースを使う。
+
+[^cards]: UtakataKyosui card-app data/store.ts
+[^cron]: UtakataKyosui card-app refresh-card-data.ts
+[^etag]: DevPulse etag-cache.ts
+[^sync]: DevPulse sync.ts
+[^lock]: DevPulse sync-lock.ts

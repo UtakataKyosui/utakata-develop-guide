@@ -1,0 +1,62 @@
+---
+type: Playbook
+title: "OpenAPI から型・検証・クライアントを生成し、生成物の更新漏れを検査で止める"
+description: "openapi.yaml を契約の原本にして Zod や API クライアントを生成し、コミットされた生成物と再生成の結果が違えば検査を失敗させる。"
+tags: ["openapi", "orval", "hono", "zod", "code-generation"]
+sources:
+  - id: "orval"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/orval.config.ts"
+    title: "roadmap-creator orval.config.ts"
+  - id: "rc-check"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/scripts/check-generated.mjs"
+    title: "roadmap-creator check-generated.mjs"
+  - id: "rc-package"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/package.json"
+    title: "roadmap-creator package.json"
+  - id: "takibi"
+    resource: "https://github.com/UtakataKyosui/MyItemAPI/blob/b87c9599f2e87bafc625cb868fbc64dd64e33d79/hono-takibi.config.ts"
+    title: "MyItemAPI hono-takibi.config.ts"
+  - id: "item-check"
+    resource: "https://github.com/UtakataKyosui/MyItemAPI/blob/b87c9599f2e87bafc625cb868fbc64dd64e33d79/scripts/check-generated.mjs"
+    title: "MyItemAPI check-generated.mjs"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+サーバーとクライアントで型を別々に書くと、片方だけ直したときにずれる。`openapi.yaml` を原本にして両方を生成すればずれないが、今度は「yaml を直したのに生成し忘れる」「生成物を手で直す」が起きる。生成と検査を組にして防いでいる。
+
+## 生成
+
+roadmap-creator は Orval で 2 系統を出力する。型と Zod スキーマは、サーバーと domain も使う共有パッケージ `api-contract` に置く。React Query 用の関数はクライアント専用なのでアプリ側に残す。[^orval]
+
+MyItemAPI は hono-takibi で Hono のルート定義を `src/generated/routes.ts` に出力し、手書きのルートや業務ロジックと分けている。[^takibi]
+
+## 更新漏れの検査
+
+roadmap-creator の `api:check` は、その場で生成し直してから `git diff` を見る。`git diff` は新規ファイルを拾わないので、未追跡ファイルも別に調べる。[^rc-check]
+
+```js
+// 抜粋
+execFileSync("git", ["diff", "--exit-code", "HEAD", "--", ...generated], { stdio: "inherit" });
+const untracked = execFileSync(
+  "git",
+  ["ls-files", "--others", "--exclude-standard", "--", ...generated],
+  { encoding: "utf8" },
+);
+if (untracked.trim()) throw new Error(`Commit newly generated files:\n${untracked}`);
+```
+
+このスクリプトは引数でディレクトリを受け取る作りで、DB の生成物の検査（`db:check`）にも使い回している。どちらも `verify` に入っているので、CI でも同じ検査が走る。[^rc-package]
+
+MyItemAPI は一時ディレクトリに yaml と設定を写して生成し、コミット済みのファイルと文字列で比べる。作業ツリーを書き換えない代わりに、比べるファイルを 1 つずつ指定する。[^item-check]
+
+## 選び方
+
+生成物が多く、CI で動かすのが主なら `git diff` 方式が短く済む。手元で検査しただけで生成物が変わるのを避けたいなら、一時ディレクトリ方式が合う。`git diff` 方式は `HEAD` と比べるため、正しく生成していても未コミットの間は失敗する。
+
+[^orval]: roadmap-creator orval.config.ts
+[^rc-check]: roadmap-creator check-generated.mjs
+[^rc-package]: roadmap-creator package.json
+[^takibi]: MyItemAPI hono-takibi.config.ts
+[^item-check]: MyItemAPI check-generated.mjs

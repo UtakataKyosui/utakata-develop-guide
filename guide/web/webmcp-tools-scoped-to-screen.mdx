@@ -1,0 +1,58 @@
+---
+type: Playbook
+title: "WebMCP のツールを、画面を開いている間だけ登録する"
+description: "ブラウザーの WebMCP に登録するツールを AbortSignal で画面とログイン状態に結び付け、画面の操作と同じ検証・更新処理を使わせる。"
+tags: ["webmcp", "react", "ai-agents", "abortsignal"]
+sources:
+  - id: "context"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/src/webmcp/model-context.ts"
+    title: "roadmap-creator model-context.ts"
+  - id: "hook"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/src/webmcp/use-roadmap-tools.ts"
+    title: "roadmap-creator use-roadmap-tools.ts"
+  - id: "operations"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/src/api/task-operations.ts"
+    title: "roadmap-creator task-operations.ts"
+  - id: "docs"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/docs/webmcp.md"
+    title: "roadmap-creator docs/webmcp.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+WebMCP は、Web ページがブラウザー側の AI エージェントにツールを渡す仕組みである。登録したまま画面を離れると、見ていないロードマップを AI が書き換えられてしまう。roadmap-creator は登録の寿命を画面に合わせている。
+
+## やり方
+
+登録の解除は signal の中止で行う。画面のアンマウントとログアウトのどちらでも外れるように、2 つの signal を `AbortSignal.any` でまとめる。[^hook]
+
+```ts
+// 抜粋
+const controller = new AbortController();
+const lifecycle = AbortSignal.any([controller.signal, session]);
+registerTools(roadmapTools({ client, scope, selectedTaskId, lifecycle }), lifecycle);
+return () => controller.abort();
+```
+
+ブラウザー API に触るのは `model-context.ts` だけにして、非対応のブラウザーと SSR では何もしない。仕様がまだ動いているので、どのコミットの草案に合わせたかをコメントに残し、変わったらこのファイルだけ直す。[^context]
+
+ツールの中身は画面と同じ関数を呼ぶ。`task-operations.ts` が入力の検証、生成済みクライアントの呼び出し、キャッシュの更新を受け持つ。signal は送信前の書き込みだけを止め、送信した後は結果を捨てないために中断しない。[^operations]
+
+## AI に渡すときの取り決め
+
+- 対象の workspace や roadmap は画面から決め、引数では指定させない。知らない項目が入った入力は拒否する
+- 古い `version` での更新は `version_conflict` を返し、取り直して上書きすることはしない
+- タスク本文は他のメンバーが書くので `untrustedContentHint` を付ける。ただし AI が中の指示に従わないことまでは保証しない
+- 削除、招待、権限変更のツールは用意しない
+
+いずれもリポジトリの文書に書かれている方針である。[^docs]
+
+## 注意点
+
+2026-12-24 時点の文書では、本番で一般の利用者に使わせるには Origin Trial のトークンが要るが、設定していない。Playwright の Chromium では自動で確かめたが、AI クライアントからの発見と実行は未確認とされている。[^docs]
+
+[^context]: roadmap-creator model-context.ts
+[^hook]: roadmap-creator use-roadmap-tools.ts
+[^operations]: roadmap-creator task-operations.ts
+[^docs]: roadmap-creator docs/webmcp.md

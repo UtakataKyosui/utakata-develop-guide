@@ -1,0 +1,42 @@
+---
+type: Playbook
+title: "公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める"
+description: "Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。"
+tags: ["vite", "solid", "void", "plugin"]
+sources:
+  - id: "plugin"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/plugins/void-solid/index.ts"
+    title: "solid-project plugins/void-solid/index.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Void（Cloudflare Workers 向けの基盤）が用意する Solid 用アダプターは Solid 1.x 用で、Solid 2.0 とは組み合わせられない。solid-project では、`vite.config.ts` と `routes/` に手で書いていたつなぎを `voidSolid()` という 1 つのプラグインに移した。[^plugin]
+
+## やり方
+
+プラグインが受け持つのは次の 3 点である。[^plugin]
+
+登録順。Void は Solid より前に置く必要があるので、配列の順を関数の中で固定する。TanStack Router の生成器のように Solid の変換より前に動かすものは `beforeSolid` で受け取る。
+
+代役モジュール。Tauri のビルドや単体テストでは Workers がないため、`void/env` や `void/db` を代役に差し替える。DB の代役は呼ばれたら失敗する作りで、動いているように見えて何も保存していない状態を避けている。
+
+```ts
+// 抜粋
+export const stubAliases = [
+  { find: /^void\/env$/, replacement: join(stubsDir, "env.ts") },
+  { find: /^(void\/db|@schema)$/, replacement: join(stubsDir, "db.ts") },
+  { find: /^void\/auth$/, replacement: join(stubsDir, "auth.ts") },
+];
+```
+
+ルートのひな形。Void はプロジェクト直下の `routes/` しか読まないので、全リクエストを Solid の SSR に渡すファイルがなければ作る。既にあるファイルは上書きしない。`config` フックで書くのは、Void が `routes/` を調べる `configResolved` より先に動くからである。
+
+## 注意点
+
+本番の Worker は静的アセットより先に動くため、ひな形のハンドラーは GET と HEAD のときに `ASSETS` を先に見て、404 なら SSR に回す。開発サーバーで同じことをすると Void のスコープ外で描画されるので、`import.meta.env.PROD` のときだけにしている。[^plugin]
+
+プラグインにはテストも付いている。公式の対応が入ったら、`voidSolid()` の呼び出しを置き換えれば済む形になっている（推測）。
+
+[^plugin]: solid-project plugins/void-solid/index.ts

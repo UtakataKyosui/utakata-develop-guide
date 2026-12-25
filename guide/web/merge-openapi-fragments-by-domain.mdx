@@ -1,0 +1,41 @@
+---
+type: "Playbook"
+title: "OpenAPI を領域ごとの断片で書き、共通部品を足して 1 つに結合する"
+description: "領域別の YAML を原本にし、認証・ページング・エラー形式を結合スクリプトで足して、コード生成に渡す 1 ファイルを作る。"
+tags: ["openapi", "api-design", "code-generation"]
+sources:
+  - id: "merge"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/scripts/merge-openapi.rb"
+    title: "LifePipe merge-openapi.rb"
+  - id: "doc"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/docs/openapi.md"
+    title: "LifePipe docs/openapi.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+LifePipe の API は、物品、衣服、在庫、タスク、メモ、固定費の 6 領域を 1 つの OpenAPI で定義する[^doc]。1 ファイルに書くと長くなり、エラー形式やページングの書き方も領域ごとにずれていく。
+
+## どうやっているか
+
+`openapi/fragments/` に領域ごとの断片を置き、Ruby のスクリプトで `openapi/openapi.yaml` に結合する。結合後のファイルは直接編集しない[^doc]。
+
+認証方式、`Page` と `PageSize`、RFC 9457 の `Problem`、400 から 422 までの共通レスポンスはスクリプトが持ち、断片からは `$ref` で参照する。名前がぶつかる部品は、対応表で改名して `$ref` も書き換える[^merge]。
+
+各 operation には、根拠にした要件の ID を `x-lifepipe-requirements` に、優先度を `x-lifepipe-priority` に書く[^doc]。API の定義から要件定義書へたどれる。
+
+結合したファイルを、Go では oapi-codegen、TypeScript では Orval に渡す手順を文書にしている[^doc]。
+
+## 使っているリポジトリ
+
+LifePipe。生成物の更新漏れを検査で止める方法は [OpenAPI から型・検証・クライアントを生成する](openapi-contract-and-generated-code-check.mdx)に書いた。
+
+## 注意点
+
+- パスやスキーマの名前が重複したとき、スクリプトは警告を出すだけで、後から読んだ領域の定義で上書きする[^merge]。CI に組み込むなら、重複を失敗にしたほうが見落としにくい
+- 領域ごとの例外（メモだけページの件数が違う、など）が結合スクリプトの中にあるので、断片だけを読んでも最終形は分からない
+- 動作は未確認
+
+[^merge]: LifePipe merge-openapi.rb
+[^doc]: LifePipe docs/openapi.md

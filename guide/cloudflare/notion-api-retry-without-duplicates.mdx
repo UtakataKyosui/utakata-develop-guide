@@ -1,0 +1,58 @@
+---
+type: Playbook
+title: "Notion API の再試行で、ページを二重に作らない"
+description: "読み取りは Retry-After に従って再試行し、ページ作成は再送せずに検索で結果を確かめ、分からないままなら止めて人に知らせる。"
+tags: ["notion-api", "retry", "idempotency", "github-actions"]
+sources:
+  - id: "stars"
+    resource: "https://github.com/UtakataKyosui/github-stars-to-notion/blob/28228a15b314c5b0d7fed06bc7fae7ec912209cc/src/sync.mjs"
+    title: "github-stars-to-notion sync.mjs"
+  - id: "lifeboard"
+    resource: "https://github.com/UtakataKyosui/LifeBoardAPI/blob/99a74a239e43ab3446be90b53a1d5ce4064f786c/apps/api/src/notion/notion-api.client.ts"
+    title: "LifeBoardAPI notion-api.client.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Notion をデータベース代わりにすると、レート制限と一時的なエラーへの再試行が要る。ところがページ作成を単純に再送すると、応答だけが失われた場合に同じページが 2 つできる。
+
+## 再試行の待ち方
+
+どちらのクライアントも `Retry-After` を優先し、なければ指数バックオフにする。LifeBoardAPI は待ち時間を 10 秒で頭打ちにする。[^lifeboard] github-stars-to-notion は、サーバーの指定が 120 秒を超えたら待たずに失敗させる。指定より早く再送せず、GitHub Actions のランナーも占有し続けないためである。[^stars]
+
+## 作成は再送しない
+
+github-stars-to-notion は、作成の要求を `retrySafe: false` で送る。通信エラーや 5xx で結果が分からないときは、間隔を空けて 3 回まで、リポジトリ ID で検索して確かめる。[^stars]
+
+```js
+// 要約
+try {
+  await notion.request('/pages', { method: 'POST', retrySafe: false, body });
+} catch (error) {
+  if (!error.ambiguous) throw error;
+  // 再送せず、Repository ID で検索して見つかれば成功とみなす
+}
+```
+
+見つからなければ「作成の結果が不明」というエラーで止め、復旧手順を見てから再実行するよう求める。勝手に作り直さない。[^stars]
+
+## 書き込む前に全部確かめる
+
+- 同期の最初に、Notion 側のプロパティの型が想定どおりか確かめる
+- 全件を Notion の形に変換し、文字数の上限なども調べてから、最初の書き込みに入る
+- 内容が同じページは更新しない
+- 既存ページに ID の重複があれば止める
+
+これらは github-stars-to-notion の実装である。[^stars]
+
+## エラーに秘密を載せない
+
+どちらも、エラー文には状態コードなどだけを入れ、応答の本文やトークンは入れない。GitHub Actions や Workers のログに残るためである。[^lifeboard] [^stars]
+
+## 注意点
+
+LifeBoardAPI の `createPage` は、共通の再試行処理を通る。5xx のあとに再送されるので、上の二重作成が起こりうる（コードを読んでの判断で、再現は未確認）。
+
+[^stars]: github-stars-to-notion sync.mjs
+[^lifeboard]: LifeBoardAPI notion-api.client.ts

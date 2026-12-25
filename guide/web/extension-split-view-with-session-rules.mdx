@@ -1,0 +1,48 @@
+---
+type: Playbook
+title: "Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す"
+description: "declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。"
+tags: ["chrome-extension", "wxt", "declarativenetrequest", "security"]
+sources:
+  - id: "split"
+    resource: "https://github.com/UtakataKyosui/chrm-double-tabs/blob/e53ce6a6348aa2b6162124061fa89d32cfd57360/entrypoints/split/main.ts"
+    title: "chrm-double-tabs split/main.ts"
+  - id: "config"
+    resource: "https://github.com/UtakataKyosui/chrm-double-tabs/blob/e53ce6a6348aa2b6162124061fa89d32cfd57360/wxt.config.ts"
+    title: "chrm-double-tabs wxt.config.ts"
+  - id: "popup"
+    resource: "https://github.com/UtakataKyosui/chrm-double-tabs/blob/e53ce6a6348aa2b6162124061fa89d32cfd57360/entrypoints/popup/main.ts#L63-L76"
+    title: "chrm-double-tabs popup/main.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+2 つのタブを 1 画面に並べるために拡張のページへ iframe を置くと、`X-Frame-Options` や CSP の `frame-ancestors` で表示を拒むサイトが多い。応答ヘッダーを消せば表示できるが、全タブで消すとクリックジャッキングへの守りをブラウザー全体で外すことになる。
+
+## やり方
+
+分割ページが開いたときに、自分のタブ ID だけを対象にしたセッションルールを入れる。[^split]
+
+```ts
+// 抜粋
+condition: {
+  resourceTypes: [chrome.declarativeNetRequest.ResourceType.SUB_FRAME],
+  tabIds: [tab.id],
+},
+```
+
+ルールの ID にもタブ ID を使い、`removeRuleIds` と `addRules` を同じ呼び出しに入れるので、再読み込みしても重複しない。ルールを入れ終えてから iframe の `src` を設定する順番も要点で、逆にすると最初の読み込みが制限に当たる。[^split]
+
+ポップアップは選んだ 2 つのタブの URL を分割ページのクエリに載せて新しいタブを開き、元のタブを閉じる。[^popup]
+
+## 注意点
+
+- 対象のタブの中では CSP がまるごと消える。`frame-ancestors` 以外の、スクリプトの読み込み元の制限なども効かなくなる
+- 権限は `tabs`、`declarativeNetRequest` と全サイトへのホスト権限が要る。[^config]
+- 分割ページは `left` と `right` をそのまま iframe に入れている。`http` と `https` 以外を弾く検査は入っていない。[^split]
+- ログインが要るサイトで Cookie が iframe に送られるかは未確認
+
+[^split]: chrm-double-tabs split/main.ts
+[^config]: chrm-double-tabs wxt.config.ts
+[^popup]: chrm-double-tabs popup/main.ts

@@ -57,3 +57,23 @@ UtakataKyosui が個人開発で使っているテクニックを、公開リポ
 * [git を子プロセスで呼ぶときに、環境・時間・出力量を縛る](cli/hardened-subprocess.mdx) - 継承した GIT_ 変数、認証の入力待ち、終わらない処理、大きすぎる出力を 1 つの実行関数でまとめて防ぐ。
 * [gh 拡張を、タグの push だけで各 OS 向けに配布する](cli/gh-extension-release.mdx) - Go の拡張は cli/gh-extension-precompile に任せ、それ以外の言語では gh が探す名前のバイナリをリリースに添付する。
 * [コマンドの置き換えで、許可の判定を緩めない](cli/rewrite-without-relaxing-policy.mdx) - axvern は ls を eza に変えるような置き換えを、完全に理解できた引数だけに限り、元と置き換え後の両方を判定して厳しいほうを採る。
+
+## Web フロントエンド
+
+* [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする](web/accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。
+* [View Transitions とスムーススクロールを「動きを減らす」設定に追従させる](web/motion-that-respects-reduced-motion.mdx) - ページ遷移の演出は CSS の View Transitions で、慣性スクロールは動的 import で足し、prefers-reduced-motion のときはどちらも止める。
+* [OpenAPI から型・検証・クライアントを生成し、生成物の更新漏れを検査で止める](web/openapi-contract-and-generated-code-check.mdx) - openapi.yaml を契約の原本にして Zod や API クライアントを生成し、コミットされた生成物と再生成の結果が違えば検査を失敗させる。
+* [WebMCP のツールを、画面を開いている間だけ登録する](web/webmcp-tools-scoped-to-screen.mdx) - ブラウザーの WebMCP に登録するツールを AbortSignal で画面とログイン状態に結び付け、画面の操作と同じ検証・更新処理を使わせる。
+* [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める](web/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
+* [ドメインロジックを Result 型と注入した時計・ID で純粋に保つ](web/domain-model-result-and-injected-context.mdx) - 失敗を例外ではなく Result で返し、現在時刻と ID の生成を引数で渡して、テストの結果が毎回同じになるドメインモデルを作る。
+* [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
+* [OpenAPI を領域ごとの断片で書き、共通部品を足して 1 つに結合する](web/merge-openapi-fragments-by-domain.mdx) - 領域別の YAML を原本にし、認証・ページング・エラー形式を結合スクリプトで足して、コード生成に渡す 1 ファイルを作る。
+
+## Cloudflare とサーバーレス運用
+
+* [GitHub のデータを cron で KV に写し、ETag と D1 のリースで無駄と重複を減らす](cloudflare/snapshot-sync-with-etag-and-lease.mdx) - 表示時に外部 API を呼ばず定期同期のスナップショットを返し、条件付きリクエスト、同時実行の防止、失敗時の前回値の保持を組み合わせる。
+* [D1 をリース付きの配送キューにして、定時通知の二重送信と取りこぼしを抑える](cloudflare/d1-as-delivery-queue.mdx) - 毎分の cron で通知の予定を D1 に作り、期限付きの取得、指数バックオフ、送信直前の再確認を経て Web Push を送る。
+* [Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く](cloudflare/go-wasm-worker-with-durable-object.mdx) - Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。
+* [Cloudflare Access の JWT を Worker でも検証し、設定漏れのときは閉じる](cloudflare/verify-access-jwt-fail-closed.mdx) - Access の手前の保護だけに頼らず、Worker 側で署名・発行者・対象を確かめ、必要な設定が 1 つでも欠けていれば 503 を返す。
+* [Notion API の再試行で、ページを二重に作らない](cloudflare/notion-api-retry-without-duplicates.mdx) - 読み取りは Retry-After に従って再試行し、ページ作成は再送せずに検索で結果を確かめ、分からないままなら止めて人に知らせる。
+* [Google Apps Script を TypeScript で書き、1 リポジトリから複数プロジェクトを配備する](cloudflare/google-apps-script-multi-project-build.mdx) - Rolldown で 1 ファイルにまとめてトップレベル関数を自動生成し、node:vm で GAS と同じ読まれ方を試してから clasp で push する。
