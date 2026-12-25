@@ -1,0 +1,7 @@
+# 記事・書籍・動画の制作
+
+* [Zenn の原稿を書き換えずに、印刷用の PDF を組版する](zenn-source-to-print-pdf.mdx) - 原稿リポジトリと組版リポジトリを分け、Zenn 独自記法を印刷向けの見た目に写し、ブラウザー版では Typst の Wasm を分割して配信する。
+* [AI や WYSIWYG に渡す前に、独自記法を目印に置き換えて守る](protect-notation-before-rewrite.mdx) - Zenn の独自記法を一意な ID 入りのコードブロックに退避し、編集後に 1 件ずつ元へ戻して、欠けや重複があれば結果を受け取らない。
+* [文章の自動修正を、位置を保つマスクと再解析の繰り返しで安全にする](safe-autofix-for-prose.mdx) - コードや数式を同じ長さの空白に置き換えて複数の linter に渡し、衝突する修正は適用せず、結果が落ち着くまで解析をやり直す。
+* [Notion を CMS にした静的サイトで、API クライアントを包んで変換と差分取得を足す](notion-as-cms-for-static-site.mdx) - Blume に渡す Notion クライアントの一部のメソッドだけを差し替え、未対応ブロックの変換と、更新のないページの本文取得の省略を行う。
+* [Remotion の動画を、場面のデータと 1 つの部品から組み立てる](scene-data-driven-remotion-video.mdx) - 場面の文言と色を配列に、挿絵を共通座標の SVG に置き、同じ部品を Sequence で並べて紹介動画を作る。

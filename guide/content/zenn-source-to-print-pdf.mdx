@@ -1,0 +1,61 @@
+---
+type: Playbook
+title: "Zenn の原稿を書き換えずに、印刷用の PDF を組版する"
+description: "原稿リポジトリと組版リポジトリを分け、Zenn 独自記法を印刷向けの見た目に写し、ブラウザー版では Typst の Wasm を分割して配信する。"
+tags: ["zenn", "pdf", "typesetting", "typst", "wasm"]
+sources:
+  - id: "build"
+    resource: "https://github.com/UtakataKyosui/TechBooks/blob/8730fb34950ccbb25ebdff59d4ae8dd9b7181264/src/build.ts"
+    title: "TechBooks build.ts"
+  - id: "mapping"
+    resource: "https://github.com/UtakataKyosui/TechBooks/blob/8730fb34950ccbb25ebdff59d4ae8dd9b7181264/src/theme/markdown.ts"
+    title: "TechBooks theme/markdown.ts"
+  - id: "evaluation"
+    resource: "https://github.com/UtakataKyosui/TechBooks/blob/8730fb34950ccbb25ebdff59d4ae8dd9b7181264/docs/typesetting-engine-evaluation.md"
+    title: "TechBooks 組版エンジンの選定"
+  - id: "typst"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/apps/studio/scripts/typst-assets.ts"
+    title: "zenn-book-studio typst-assets.ts"
+  - id: "worker"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/apps/studio/src/client/lib/pdf.worker.ts"
+    title: "zenn-book-studio pdf.worker.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Web 用の原稿を紙の本にするとき、原稿を印刷用に直すと Web 版と二重管理になる。TechBooks は原稿のリポジトリを引数で受け取り、`config.yaml` の章順と Markdown を読むだけで、原稿側には手を入れない。[^build]
+
+## 独自記法を写す
+
+`:::message` は左罫線つきの箱、`:::details` は開いた状態の箱にする。紙では折りたためないので、中身を必ず出す。コードブロックの言語名は、`ts:vite.config.ts` のようなファイル名つきの書き方をコロンで分けて扱う。[^mapping]
+
+描画できない Mermaid は消さず、図の代わりのプレースホルダーを置く。図が抜けたことを紙面で気づけるようにするためである。[^mapping]
+
+## エンジンは同じ原稿で比べて選ぶ
+
+minitype と Vivliostyle を、同じ原稿、B5、同じフォントで比べている。[^evaluation]
+
+| 項目 | minitype 0.1.4 | Vivliostyle CLI 11.3.0 |
+| :---- | ----: | ----: |
+| PDF の大きさ | 550KB | 5.0MB |
+| 2 回目のビルド | 約 3.5 秒 | 約 5.0 秒 |
+| PDF の目次（outline） | 12 件 | 0 件 |
+
+決定後も、不採用にした側の結果を残してある。PDF/X や EPUB が必要になったときに判断を見直すためである。比較の途中で、minitype 版が `:::details` の中身を落としていたことも見つかった。[^evaluation]
+
+## ブラウザーで組版する場合
+
+zenn-book-studio は Typst を Wasm にして、ブラウザーの Web Worker で PDF を作る。静的アセットは 1 ファイル 25 MiB までという Workers の制限があるので、コンパイラーを 2 つに割って置き、読み込み側でつなぐ。フォントはコミットを固定した URL から取り、SHA-256 が合わなければビルドを止める。[^typst]
+
+PDF を作るたびに Web Worker を新しくし、前の本の原稿や画像がキャッシュに残らないようにしている。[^worker]
+
+## 注意点
+
+フォントの字形にも注意が要る。TechBooks では、コード用の Source Code Pro に日本語がないため、ASCII だけを割り当てて残りを源ノ角ゴシックで受けている。約物のクラスごと割り当てると「。」や「、」が表示されなくなる。[^mapping]
+
+[^build]: TechBooks build.ts
+[^mapping]: TechBooks theme/markdown.ts
+[^evaluation]: TechBooks 組版エンジンの選定
+[^typst]: zenn-book-studio typst-assets.ts
+[^worker]: zenn-book-studio pdf.worker.ts

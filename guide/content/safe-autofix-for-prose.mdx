@@ -1,0 +1,59 @@
+---
+type: Playbook
+title: "文章の自動修正を、位置を保つマスクと再解析の繰り返しで安全にする"
+description: "コードや数式を同じ長さの空白に置き換えて複数の linter に渡し、衝突する修正は適用せず、結果が落ち着くまで解析をやり直す。"
+tags: ["textlint", "markdownlint", "autofix", "documentlint"]
+sources:
+  - id: "mask"
+    resource: "https://github.com/UtakataKyosui/documentlint/blob/e8f32a85ddd651a7863db27d81fb8d018999020e/src/zenn/mask.ts"
+    title: "documentlint zenn/mask.ts"
+  - id: "runner"
+    resource: "https://github.com/UtakataKyosui/documentlint/blob/e8f32a85ddd651a7863db27d81fb8d018999020e/src/runner.ts"
+    title: "documentlint runner.ts"
+  - id: "session"
+    resource: "https://github.com/UtakataKyosui/documentlint/blob/e8f32a85ddd651a7863db27d81fb8d018999020e/src/fix/session.ts"
+    title: "documentlint fix/session.ts"
+  - id: "edits"
+    resource: "https://github.com/UtakataKyosui/documentlint/blob/e8f32a85ddd651a7863db27d81fb8d018999020e/src/fix/edits.ts"
+    title: "documentlint fix/edits.ts"
+  - id: "write"
+    resource: "https://github.com/UtakataKyosui/documentlint/blob/e8f32a85ddd651a7863db27d81fb8d018999020e/src/fix/write.ts"
+    title: "documentlint fix/write.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+documentlint は textlint、markdownlint、用語の辞書（prh）をまとめて動かす。別々の道具が同じ文を同時に直そうとすると、位置がずれたり、互いの修正を打ち消し合ったりする。
+
+## 位置を保つマスク
+
+frontmatter、コード、リンク、数式を、改行だけ残して同じ長さの空白に置き換える。文字の位置が変わらないので、linter の報告をそのまま元の文章に当てはめられる。[^mask]
+
+```ts
+return match.replace(/[^\r\n]/g, " ");
+```
+
+linter が空白の並びを「直そう」とすることがあるので、マスクした範囲に重なる修正は捨てる。文字列の比較だけでは、長さ 0 の挿入や、たまたま空白どうしで一致する範囲を見逃すため、範囲でも判定している。[^runner]
+
+## 衝突したら適用しない
+
+1 回の解析で出た修正の範囲が重なったら、どちらかを勝たせずに衝突として報告する。範囲は書記素の境目まで広げてから比べ、絵文字などの途中で切れないようにする。[^edits]
+
+## 落ち着くまで繰り返す
+
+適用した結果をもう一度全部の linter に渡す。変化がなくなれば終わり、前に見た文章に戻ったら循環、10 回で打ち切りとし、止まった理由を結果に含める。最後に修正なしで解析し直し、残った指摘を返す。[^session]
+
+## 書き込み
+
+読んだときの内容とファイルが変わっていたら書かない。書くときは同じディレクトリの一時ファイルに出してから名前を変え、直前にもう一度内容を比べる。それでも確認と改名の間のわずかな隙は残ると、コメントで断っている。[^write]
+
+## 注意点
+
+マスクは正規表現によるもので、閉じ忘れたコードブロックや 4 つ以上のバッククォートの入れ子では、範囲を取り違える可能性がある（推測）。
+
+[^mask]: documentlint zenn/mask.ts
+[^runner]: documentlint runner.ts
+[^session]: documentlint fix/session.ts
+[^edits]: documentlint fix/edits.ts
+[^write]: documentlint fix/write.ts

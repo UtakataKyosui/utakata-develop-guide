@@ -1,0 +1,49 @@
+---
+type: Playbook
+title: "AI や WYSIWYG に渡す前に、独自記法を目印に置き換えて守る"
+description: "Zenn の独自記法を一意な ID 入りのコードブロックに退避し、編集後に 1 件ずつ元へ戻して、欠けや重複があれば結果を受け取らない。"
+tags: ["markdown", "zenn", "llm", "editor"]
+sources:
+  - id: "manuscript"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/packages/manuscript/src/index.ts"
+    title: "zenn-book-studio packages/manuscript"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+`:::message` や埋め込みの `@[youtube]` は標準の Markdown ではない。WYSIWYG エディターを通すと崩れ、AI に書き直しを頼むと記法ごと変えられることがある。頼み方で防ぐのではなく、触れない形にして渡す。
+
+## やり方
+
+`protectMarkdown` が本文を行ごとに調べ、独自記法のかたまりを目印に置き換える。元の文字列は別に持っておく。[^manuscript]
+
+````markdown
+```zenn-preserved
+zenn-studio-<token>-0
+```
+````
+
+編集が終わったら `restoreMarkdown` が目印を元の文字列に戻す。目印がちょうど 1 回だけ現れることを確かめ、消えていたり増えていたりすればエラーにする。[^manuscript]
+
+```ts
+// 抜粋
+if ([...markdown.matchAll(pattern)].length !== 1)
+  throw Error("保護されたZenn記法が変更されています。…");
+```
+
+frontmatter は最初に切り離し、1 バイトも変えずに戻す。[^manuscript] 同じ関数を、画面のエディターと AI による書き直しの両方で使っている。
+
+## 守る範囲の決め方
+
+- `:::` のコンテナは入れ子の深さを数え、中のコードブロックにある `:::` は閉じと見なさない
+- 閉じの `$$` がない数式は、Zenn でもただの段落になるので守らない
+- 画像の大きさ指定や埋め込みは 1 行だけを守り、続く行は普通の文章として扱う
+
+広く取りすぎると編集できる文章が減り、狭いと記法が壊れる。Zenn の実際の表示に合わせて境目を決めている。[^manuscript]
+
+## 注意点
+
+AI が目印を消した提案は、復元できないので採用できない。書き直しを何度か頼む場合の再試行の扱いは、呼び出し側で用意する。
+
+[^manuscript]: zenn-book-studio packages/manuscript
