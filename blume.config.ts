@@ -1,8 +1,34 @@
 import { defineConfig } from "blume";
+import { z } from "zod";
+
+// Open Knowledge Format (OKF) v0.3 の frontmatter を Blume の検証に通すための宣言。
+// `type` / `title` / `description` は Blume の組み込みキーをそのまま使う。
+const timestamp = z.union([z.string(), z.date()]);
+const event = z.looseObject({ by: z.string(), at: timestamp });
+const listOf = <T extends z.ZodType>(item: T) => z.union([z.array(item), item]);
+
+const okfFrontmatter = {
+  okf_version: z.string().optional(),
+  license: z.string().optional(),
+  resource: z.string().optional(),
+  tags: listOf(z.string()).optional(),
+  sources: listOf(
+    z.looseObject({
+      resource: z.string(),
+      id: z.string().optional(),
+      title: z.string().optional(),
+    }),
+  ).optional(),
+  generated: z.looseObject({ by: z.string(), at: timestamp.optional() }).optional(),
+  verified: listOf(event).optional(),
+  status: z.string().optional(),
+  superseded_by: z.string().optional(),
+  stale_after: timestamp.optional(),
+};
 
 export default defineConfig({
   title: "Utakata-Develop-Guide",
-  description: "Documentation powered by Blume.",
+  description: "UtakataKyosui の個人開発リポジトリと、そこで使っているテクニックの集積場。",
   navigation: {
     tabs: [
       { label: "Docs", path: "/" },
@@ -11,5 +37,8 @@ export default defineConfig({
   },
   content: {
     root: "guide",
+  },
+  frontmatter: {
+    extend: okfFrontmatter,
   },
 });
