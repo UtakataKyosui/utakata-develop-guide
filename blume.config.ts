@@ -30,6 +30,7 @@ export default defineConfig({
   title: "Utakata-Develop-Guide",
   description: "UtakataKyosui の個人開発リポジトリと、そこで使っているテクニックの集積場。",
   navigation: {
+    sidebar: { display: "group" },
     tabs: [
       { label: "Docs", path: "/" },
       { label: "Changelog", path: "/changelog" },
