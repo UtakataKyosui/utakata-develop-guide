@@ -1,6 +1,7 @@
 # 変更履歴
 
 ## 2026-12-25
+* **Update**: サイドバーの 7 分類を折りたためるようにした。
 * **Update**: ハーネス、Web アプリ、CI・配備・運用の 3 分類で、サイドバーに段を追加した。記事の URL は変えていない。
 * **Creation**: [Stitch で Gemini に画面のたたき台を作らせる](web-app/(ui)/rough-design-with-stitch.mdx) を追加した。
 * **Creation**: [OpenSpec と AEL を Claude Code と併用して、要件と仕様を洗い出す](harness/(verification)/requirements-with-openspec-and-ael.mdx) を追加した。
