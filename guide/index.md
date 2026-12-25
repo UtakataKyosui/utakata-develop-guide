@@ -19,35 +19,35 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 
 ### 指示と隔離
 
-* [AGENTS.md と .agents/skills を正本にして複数のエージェントで共有する](harness/share-agent-instructions-across-tools.mdx) - 指示は AGENTS.md、Skill は .agents/skills に置き、Claude Code からは import とシンボリックリンクで読ませる。
-* [Dev Container をコーディングエージェントの作業場所にする](harness/devcontainer-agent-sandbox.mdx) - 認証情報を名前付きボリュームに分け、権限を落としたコンテナで Claude Code や Codex を動かす構成と、2025 年からの使い方の変化。
+* [AGENTS.md と .agents/skills を正本にして複数のエージェントで共有する](harness/(instructions)/share-agent-instructions-across-tools.mdx) - 指示は AGENTS.md、Skill は .agents/skills に置き、Claude Code からは import とシンボリックリンクで読ませる。
+* [Dev Container をコーディングエージェントの作業場所にする](harness/(instructions)/devcontainer-agent-sandbox.mdx) - 認証情報を名前付きボリュームに分け、権限を落としたコンテナで Claude Code や Codex を動かす構成と、2025 年からの使い方の変化。
 
 ### 操作への介入
 
-* [修正依頼の中身が決まるまで編集を止める Mod](harness/block-edits-until-request-is-confirmed.mdx) - 修正依頼を受けたら編集ツールを拒否し、依頼文の引用つきで解釈を書かせるか利用者に質問させてから解禁する。
-* [外部の内容を読んだあとだけ、危険な操作の許可を厳しくする](harness/taint-session-after-external-content.mdx) - Web や MCP から内容を取り込んだら印を付け、以後の設定変更や外部送信を要確認か拒否に切り替える。
-* [gh pr create を PreToolUse hook で検査し、足りない項目を返す](harness/block-gh-pr-create-until-body-is-complete.mdx) - PR を作る直前にテンプレートの見出し、スクリーンショット、秘密らしい文字列、ブランチを調べ、違反を全部まとめて返す。
+* [修正依頼の中身が決まるまで編集を止める Mod](harness/(interventions)/block-edits-until-request-is-confirmed.mdx) - 修正依頼を受けたら編集ツールを拒否し、依頼文の引用つきで解釈を書かせるか利用者に質問させてから解禁する。
+* [外部の内容を読んだあとだけ、危険な操作の許可を厳しくする](harness/(interventions)/taint-session-after-external-content.mdx) - Web や MCP から内容を取り込んだら印を付け、以後の設定変更や外部送信を要確認か拒否に切り替える。
+* [gh pr create を PreToolUse hook で検査し、足りない項目を返す](harness/(interventions)/block-gh-pr-create-until-body-is-complete.mdx) - PR を作る直前にテンプレートの見出し、スクリーンショット、秘密らしい文字列、ブランチを調べ、違反を全部まとめて返す。
 
 ### 分担とモデルの選択
 
-* [やりたいこと 1 つに Agent を 1 つ割り当てる](harness/one-agent-per-goal.mdx) - Claude Code では、やりたいことごとに Agent を分ける。ほかの作業のコンテキストを混ぜず、目的を見失わせないための使い方と、それを支える自作 Mod。
-* [SubAgent のモデル選びは LLM に提案させ、リスク判定はローカルの規則で決める](harness/llm-suggests-rules-decide-routing.mdx) - 小さな決定モデルに model と effort を提案させ、認証・決済・削除などの高リスクな依頼は正規表現の規則で effort を引き上げる。
-* [1 トークンの logprobs でローカル LLM を分類器にする](harness/single-token-logprobs-as-local-classifier.mdx) - 文章を生成させず、選択肢の頭文字 1 トークンの確率を読んで、はい・いいえや分類の答えを確率つきで得る。
-* [Claude Agent SDK を GitHub Actions で役割別の権限に分けて動かす](harness/agent-sdk-on-actions-with-role-permissions.mdx) - 所有者のコメントだけで起動し、役割ごとの再利用ワークフローに GITHUB_TOKEN の権限と使えるツールを絞って渡す。
+* [やりたいこと 1 つに Agent を 1 つ割り当てる](harness/(delegation)/one-agent-per-goal.mdx) - Claude Code では、やりたいことごとに Agent を分ける。ほかの作業のコンテキストを混ぜず、目的を見失わせないための使い方と、それを支える自作 Mod。
+* [SubAgent のモデル選びは LLM に提案させ、リスク判定はローカルの規則で決める](harness/(delegation)/llm-suggests-rules-decide-routing.mdx) - 小さな決定モデルに model と effort を提案させ、認証・決済・削除などの高リスクな依頼は正規表現の規則で effort を引き上げる。
+* [1 トークンの logprobs でローカル LLM を分類器にする](harness/(delegation)/single-token-logprobs-as-local-classifier.mdx) - 文章を生成させず、選択肢の頭文字 1 トークンの確率を読んで、はい・いいえや分類の答えを確率つきで得る。
+* [Claude Agent SDK を GitHub Actions で役割別の権限に分けて動かす](harness/(delegation)/agent-sdk-on-actions-with-role-permissions.mdx) - 所有者のコメントだけで起動し、役割ごとの再利用ワークフローに GITHUB_TOKEN の権限と使えるツールを絞って渡す。
 
 ### 仕様と検証
 
-* [OpenSpec と AEL を Claude Code と併用して、要件と仕様を洗い出す](harness/requirements-with-openspec-and-ael.mdx) - Issue を OpenSpec の要件とシナリオに広げ、壊れると困る約束だけを AEL に移す。書き写す途中で、決まっていないことと機械で守れないことが見つかる。
-* [AEL の設計契約を編集時・コミット時・CI の 3 か所で検査する](harness/ael-contracts-in-three-gates.mdx) - コンポーネントの担当ファイルと禁止する依存を .ael/ に書き、Claude Code の hook、pre-commit、CI で同じ仕様を検査する。
-* [実装の前に、別のエージェントへテスト計画を審査させる](harness/review-test-plan-before-implementation.mdx) - 書き込みもコマンド実行もできない審査役が、Issue の受け入れ条件とテスト計画を突き合わせ、合格するまで実装を始めない。
-* [検証結果を作業ツリーの指紋に結び付けて「古い成功」を無効にする](harness/tie-test-results-to-worktree-fingerprint.mdx) - テストを実行した時点の git の状態をハッシュにして残し、その後に変更があれば成功を未検証に戻す。
-* [LLM のレビューを JSON で受け取り、検証に通ったものだけ PR に投稿する](harness/validate-llm-review-before-posting.mdx) - レビューの出力を構造化し、修正案のないコメントや少なすぎる指摘を CLI が拒否してから GitHub に投稿する。
-* [CLI がエージェントから使いやすいかを CI で検査する](harness/test-cli-for-agent-friendliness-in-ci.mdx) - 終了コードの使い分け、非対話での完了、JSON 出力などを、実際に CLI を起動するシェルスクリプトで確かめる。
+* [OpenSpec と AEL を Claude Code と併用して、要件と仕様を洗い出す](harness/(verification)/requirements-with-openspec-and-ael.mdx) - Issue を OpenSpec の要件とシナリオに広げ、壊れると困る約束だけを AEL に移す。書き写す途中で、決まっていないことと機械で守れないことが見つかる。
+* [AEL の設計契約を編集時・コミット時・CI の 3 か所で検査する](harness/(verification)/ael-contracts-in-three-gates.mdx) - コンポーネントの担当ファイルと禁止する依存を .ael/ に書き、Claude Code の hook、pre-commit、CI で同じ仕様を検査する。
+* [実装の前に、別のエージェントへテスト計画を審査させる](harness/(verification)/review-test-plan-before-implementation.mdx) - 書き込みもコマンド実行もできない審査役が、Issue の受け入れ条件とテスト計画を突き合わせ、合格するまで実装を始めない。
+* [検証結果を作業ツリーの指紋に結び付けて「古い成功」を無効にする](harness/(verification)/tie-test-results-to-worktree-fingerprint.mdx) - テストを実行した時点の git の状態をハッシュにして残し、その後に変更があれば成功を未検証に戻す。
+* [LLM のレビューを JSON で受け取り、検証に通ったものだけ PR に投稿する](harness/(verification)/validate-llm-review-before-posting.mdx) - レビューの出力を構造化し、修正案のないコメントや少なすぎる指摘を CLI が拒否してから GitHub に投稿する。
+* [CLI がエージェントから使いやすいかを CI で検査する](harness/(verification)/test-cli-for-agent-friendliness-in-ci.mdx) - 終了コードの使い分け、非対話での完了、JSON 出力などを、実際に CLI を起動するシェルスクリプトで確かめる。
 
 ### 記録と改善
 
-* [Claude Code の失敗をテレメトリから拾い、指紋で重複を除いて Issue にする](harness/turn-agent-failures-into-deduplicated-issues.mdx) - 失敗イベントから時刻やパスを消してハッシュにし、Issue の本文に埋めて、同じ失敗の二重起票を防ぐ。
-* [知見の記録を、道具を絞った専用 SubAgent に任せる](harness/record-knowledge-with-dedicated-subagent.mdx) - 会話から出た知見をバックグラウンドの SubAgent に渡し、秘密情報を伏せてから Notion に下書きとして残す。
+* [Claude Code の失敗をテレメトリから拾い、指紋で重複を除いて Issue にする](harness/(improvement)/turn-agent-failures-into-deduplicated-issues.mdx) - 失敗イベントから時刻やパスを消してハッシュにし、Issue の本文に埋めて、同じ失敗の二重起票を防ぐ。
+* [知見の記録を、道具を絞った専用 SubAgent に任せる](harness/(improvement)/record-knowledge-with-dedicated-subagent.mdx) - 会話から出た知見をバックグラウンドの SubAgent に渡し、秘密情報を伏せてから Notion に下書きとして残す。
 
 ## Web アプリの構成
 
@@ -60,38 +60,38 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 
 ### 画面
 
-* [Stitch で Gemini に画面のたたき台を作らせる](web-app/rough-design-with-stitch.mdx) - Google の Stitch に DESIGN.md と画面ごとの要件を渡し、Gemini に大まかなデザインを作らせる。出力は候補として扱い、色や寸法を書き出してから自分の部品で実装する。
-* [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする](web-app/accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。
-* [modern-web-guidance をエージェントに引かせて CSS を書く](web-app/modern-css-with-modern-web-guidance.mdx) - Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。
-* [レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ](web-app/layered-css-with-low-specificity.mdx) - @layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。
-* [View Transitions とスムーススクロールを「動きを減らす」設定に追従させる](web-app/motion-that-respects-reduced-motion.mdx) - ページ遷移の演出は CSS の View Transitions で、慣性スクロールは動的 import で足し、prefers-reduced-motion のときはどちらも止める。
-* [WebMCP のツールを、画面を開いている間だけ登録する](web-app/webmcp-tools-scoped-to-screen.mdx) - ブラウザーの WebMCP に登録するツールを AbortSignal で画面とログイン状態に結び付け、画面の操作と同じ検証・更新処理を使わせる。
-* [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める](web-app/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
-* [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web-app/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
+* [Stitch で Gemini に画面のたたき台を作らせる](web-app/(ui)/rough-design-with-stitch.mdx) - Google の Stitch に DESIGN.md と画面ごとの要件を渡し、Gemini に大まかなデザインを作らせる。出力は候補として扱い、色や寸法を書き出してから自分の部品で実装する。
+* [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする](web-app/(ui)/accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。
+* [modern-web-guidance をエージェントに引かせて CSS を書く](web-app/(ui)/modern-css-with-modern-web-guidance.mdx) - Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。
+* [レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ](web-app/(ui)/layered-css-with-low-specificity.mdx) - @layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。
+* [View Transitions とスムーススクロールを「動きを減らす」設定に追従させる](web-app/(ui)/motion-that-respects-reduced-motion.mdx) - ページ遷移の演出は CSS の View Transitions で、慣性スクロールは動的 import で足し、prefers-reduced-motion のときはどちらも止める。
+* [WebMCP のツールを、画面を開いている間だけ登録する](web-app/(ui)/webmcp-tools-scoped-to-screen.mdx) - ブラウザーの WebMCP に登録するツールを AbortSignal で画面とログイン状態に結び付け、画面の操作と同じ検証・更新処理を使わせる。
+* [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める](web-app/(ui)/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
+* [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web-app/(ui)/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
 
 ### API の契約と型
 
-* [OpenAPI から型・検証・クライアントを生成し、生成物の更新漏れを検査で止める](web-app/openapi-contract-and-generated-code-check.mdx) - openapi.yaml を契約の原本にして Zod や API クライアントを生成し、コミットされた生成物と再生成の結果が違えば検査を失敗させる。
-* [OpenAPI を領域ごとの断片で書き、共通部品を足して 1 つに結合する](web-app/merge-openapi-fragments-by-domain.mdx) - 領域別の YAML を原本にし、認証・ページング・エラー形式を結合スクリプトで足して、コード生成に渡す 1 ファイルを作る。
-* [OpenAPI のスナップショットをコミットし、テストで古さを検出する](web-app/openapi-snapshot-test.mdx) - ハンドラーから生成した OpenAPI をリポジトリに置き、コードと食い違ったら通常のテストを失敗させて、フロントの生成コードが古くなるのを防ぐ。
-* [derive と inventory で Rust の型を集め、TypeScript の型と Zod を生成する](web-app/derive-and-inventory-typescript.mdx) - GearMesh は derive マクロで型の情報を inventory に登録し、型の一覧を手で書かずに Branded Type と Zod スキーマまで書き出す。
-* [Protobuf の生成型をアダプターに閉じ込め、復号と同時に検証する](web-app/protocol-adapter.mdx) - 生成型を 1 つのモジュールの外へ出さず、受け取ったバイト列を検証済みのドメイン型に変えてから渡す。
+* [OpenAPI から型・検証・クライアントを生成し、生成物の更新漏れを検査で止める](web-app/(api)/openapi-contract-and-generated-code-check.mdx) - openapi.yaml を契約の原本にして Zod や API クライアントを生成し、コミットされた生成物と再生成の結果が違えば検査を失敗させる。
+* [OpenAPI を領域ごとの断片で書き、共通部品を足して 1 つに結合する](web-app/(api)/merge-openapi-fragments-by-domain.mdx) - 領域別の YAML を原本にし、認証・ページング・エラー形式を結合スクリプトで足して、コード生成に渡す 1 ファイルを作る。
+* [OpenAPI のスナップショットをコミットし、テストで古さを検出する](web-app/(api)/openapi-snapshot-test.mdx) - ハンドラーから生成した OpenAPI をリポジトリに置き、コードと食い違ったら通常のテストを失敗させて、フロントの生成コードが古くなるのを防ぐ。
+* [derive と inventory で Rust の型を集め、TypeScript の型と Zod を生成する](web-app/(api)/derive-and-inventory-typescript.mdx) - GearMesh は derive マクロで型の情報を inventory に登録し、型の一覧を手で書かずに Branded Type と Zod スキーマまで書き出す。
+* [Protobuf の生成型をアダプターに閉じ込め、復号と同時に検証する](web-app/(api)/protocol-adapter.mdx) - 生成型を 1 つのモジュールの外へ出さず、受け取ったバイト列を検証済みのドメイン型に変えてから渡す。
 
 ### サーバーとドメイン
 
-* [ドメインロジックを Result 型と注入した時計・ID で純粋に保つ](web-app/domain-model-result-and-injected-context.mdx) - 失敗を例外ではなく Result で返し、現在時刻と ID の生成を引数で渡して、テストの結果が毎回同じになるドメインモデルを作る。
-* [フレームワークのエラー応答をミドルウェアで RFC 9457 にそろえる](web-app/problem-details-middleware.mdx) - Loco が返すエラー本文は差し替えられないため、ルーター全体を 1 つのミドルウェアで包み、/api/ 以下の 4xx と 5xx を application/problem+json に変換する。
-* [条件付き UPDATE の件数で状態遷移を判定し、副作用を 1 回だけ起こす](web-app/conditional-update-transition.mdx) - 「未完了なら完了にする」更新の件数が 1 のときだけ在庫を減らし、同時実行や二重送信でも在庫が二重に減らないようにする。
-* [Cloudflare Access の JWT を Worker でも検証し、設定漏れのときは閉じる](web-app/verify-access-jwt-fail-closed.mdx) - Access の手前の保護だけに頼らず、Worker 側で署名・発行者・対象を確かめ、必要な設定が 1 つでも欠けていれば 503 を返す。
-* [Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く](web-app/go-wasm-worker-with-durable-object.mdx) - Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。
-* [Verus の証明と出荷コードが同じ本文であることを CI で確かめる](web-app/verus-proof-sync.mdx) - 証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。
-* [配送や再送の設計を、TypeScript のモデルで全状態探索する](web-app/model-check-delivery-with-tla.mdx) - メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。
+* [ドメインロジックを Result 型と注入した時計・ID で純粋に保つ](web-app/(server)/domain-model-result-and-injected-context.mdx) - 失敗を例外ではなく Result で返し、現在時刻と ID の生成を引数で渡して、テストの結果が毎回同じになるドメインモデルを作る。
+* [フレームワークのエラー応答をミドルウェアで RFC 9457 にそろえる](web-app/(server)/problem-details-middleware.mdx) - Loco が返すエラー本文は差し替えられないため、ルーター全体を 1 つのミドルウェアで包み、/api/ 以下の 4xx と 5xx を application/problem+json に変換する。
+* [条件付き UPDATE の件数で状態遷移を判定し、副作用を 1 回だけ起こす](web-app/(server)/conditional-update-transition.mdx) - 「未完了なら完了にする」更新の件数が 1 のときだけ在庫を減らし、同時実行や二重送信でも在庫が二重に減らないようにする。
+* [Cloudflare Access の JWT を Worker でも検証し、設定漏れのときは閉じる](web-app/(server)/verify-access-jwt-fail-closed.mdx) - Access の手前の保護だけに頼らず、Worker 側で署名・発行者・対象を確かめ、必要な設定が 1 つでも欠けていれば 503 を返す。
+* [Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く](web-app/(server)/go-wasm-worker-with-durable-object.mdx) - Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。
+* [Verus の証明と出荷コードが同じ本文であることを CI で確かめる](web-app/(server)/verus-proof-sync.mdx) - 証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。
+* [配送や再送の設計を、TypeScript のモデルで全状態探索する](web-app/(server)/model-check-delivery-with-tla.mdx) - メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。
 
 ### 定期処理と外部連携
 
-* [GitHub のデータを cron で KV に写し、ETag と D1 のリースで無駄と重複を減らす](web-app/snapshot-sync-with-etag-and-lease.mdx) - 表示時に外部 API を呼ばず定期同期のスナップショットを返し、条件付きリクエスト、同時実行の防止、失敗時の前回値の保持を組み合わせる。
-* [D1 をリース付きの配送キューにして、定時通知の二重送信と取りこぼしを抑える](web-app/d1-as-delivery-queue.mdx) - 毎分の cron で通知の予定を D1 に作り、期限付きの取得、指数バックオフ、送信直前の再確認を経て Web Push を送る。
-* [Notion API の再試行で、ページを二重に作らない](web-app/notion-api-retry-without-duplicates.mdx) - 読み取りは Retry-After に従って再試行し、ページ作成は再送せずに検索で結果を確かめ、分からないままなら止めて人に知らせる。
+* [GitHub のデータを cron で KV に写し、ETag と D1 のリースで無駄と重複を減らす](web-app/(integrations)/snapshot-sync-with-etag-and-lease.mdx) - 表示時に外部 API を呼ばず定期同期のスナップショットを返し、条件付きリクエスト、同時実行の防止、失敗時の前回値の保持を組み合わせる。
+* [D1 をリース付きの配送キューにして、定時通知の二重送信と取りこぼしを抑える](web-app/(integrations)/d1-as-delivery-queue.mdx) - 毎分の cron で通知の予定を D1 に作り、期限付きの取得、指数バックオフ、送信直前の再確認を経て Web Push を送る。
+* [Notion API の再試行で、ページを二重に作らない](web-app/(integrations)/notion-api-retry-without-duplicates.mdx) - 読み取りは Retry-After に従って再試行し、ページ作成は再送せずに検索で結果を確かめ、分からないままなら止めて人に知らせる。
 
 ## モノレポの構成
 
@@ -174,26 +174,26 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 
 ### 検証
 
-* [差分から検査を選ぶときは、分類できない変更を全検査に回す](delivery/fail-closed-change-detection.mdx) - 変更ファイルで CI の範囲を絞りつつ、未知のファイルや差分の取得失敗では全検査に倒して見落としを防ぐ分類の書き方。
-* [ジョブを差分で間引き、必須チェックは集約ジョブ 1 つにまとめる](delivery/aggregate-required-check.mdx) - ワークフローは必ず起動させ、変更に関係するジョブだけを動かし、最後の集約ジョブだけをブランチ保護の必須チェックにする構成。
-* [Git のツリーハッシュをキーにして、成功済みの検査を再実行しない](delivery/reuse-successful-checks.mdx) - 同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。
-* [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く](delivery/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
+* [差分から検査を選ぶときは、分類できない変更を全検査に回す](delivery/(checks)/fail-closed-change-detection.mdx) - 変更ファイルで CI の範囲を絞りつつ、未知のファイルや差分の取得失敗では全検査に倒して見落としを防ぐ分類の書き方。
+* [ジョブを差分で間引き、必須チェックは集約ジョブ 1 つにまとめる](delivery/(checks)/aggregate-required-check.mdx) - ワークフローは必ず起動させ、変更に関係するジョブだけを動かし、最後の集約ジョブだけをブランチ保護の必須チェックにする構成。
+* [Git のツリーハッシュをキーにして、成功済みの検査を再実行しない](delivery/(checks)/reuse-successful-checks.mdx) - 同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。
+* [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く](delivery/(checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
 
 ### 配備と公開
 
-* [CI に通ったコミットそのものを workflow_run でデプロイする](delivery/deploy-verified-commit.mdx) - CI の完了を受けて起動し、検査したコミットの SHA をチェックアウトして、途中で取り消さずに本番へ出すデプロイの組み方。
-* [配布物を空の環境にインストールして確かめ、その現物を公開する](delivery/verify-packed-artifact.mdx) - npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。
-* [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする](delivery/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
+* [CI に通ったコミットそのものを workflow_run でデプロイする](delivery/(release)/deploy-verified-commit.mdx) - CI の完了を受けて起動し、検査したコミットの SHA をチェックアウトして、途中で取り消さずに本番へ出すデプロイの組み方。
+* [配布物を空の環境にインストールして確かめ、その現物を公開する](delivery/(release)/verify-packed-artifact.mdx) - npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。
+* [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする](delivery/(release)/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
 
 ### 道具と権限の固定
 
-* [actions.lock で GitHub Actions の依存を固定し、CI で検証する](delivery/actions-lockfile.mdx) - gh-actions-lock でワークフローが使う Action を lockfile に固定し、未固定のものがあれば CI を落とす。Dependabot の更新には自動で追従させる。
-* [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する](delivery/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
-* [Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない](delivery/sync-project-without-checking-out-pr.mdx) - pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。
+* [actions.lock で GitHub Actions の依存を固定し、CI で検証する](delivery/(pinning)/actions-lockfile.mdx) - gh-actions-lock でワークフローが使う Action を lockfile に固定し、未固定のものがあれば CI を落とす。Dependabot の更新には自動で追従させる。
+* [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する](delivery/(pinning)/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
+* [Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない](delivery/(pinning)/sync-project-without-checking-out-pr.mdx) - pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。
 
 ### 運用
 
-* [セルフホストのアプリ群を、1 つの Postgres にロールと DB を分けて同居させる](delivery/self-hosted-apps-on-one-postgres.mdx) - Docker Compose で複数の OSS を動かすとき、Postgres は 1 つにまとめ、初回起動のスクリプトでアプリごとのロールと論理 DB を作る。
+* [セルフホストのアプリ群を、1 つの Postgres にロールと DB を分けて同居させる](delivery/(operations)/self-hosted-apps-on-one-postgres.mdx) - Docker Compose で複数の OSS を動かすとき、Postgres は 1 つにまとめ、初回起動のスクリプトでアプリごとのロールと論理 DB を作る。
 
 ## 記事・書籍・動画の構成
 

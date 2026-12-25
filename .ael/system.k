@@ -41,7 +41,7 @@ ael.Invariant("private_repositories_stay_out") {
 
 ael.Invariant("indexes_list_every_concept") {
     title = "目次と concept が一致する"
-    statement = "changelog を除く concept は、同じディレクトリの index.md と guide/index.md の両方に載っている。"
+    statement = "changelog を除く concept は、分類の index.md と guide/index.md の両方に載っている。"
     description = "自動の検査はない。リンク切れだけは blume validate で見つかる。"
     category = "consistency"
     scope = [ref.component("docs_site")]
