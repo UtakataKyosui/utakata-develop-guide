@@ -1,0 +1,31 @@
+import { defineMeta } from "blume";
+
+export default defineMeta({
+  title: "Web アプリの構成",
+  order: 2,
+  pages: [
+    "index",
+    "accessible-props-with-never",
+    "modern-css-with-modern-web-guidance",
+    "layered-css-with-low-specificity",
+    "motion-that-respects-reduced-motion",
+    "webmcp-tools-scoped-to-screen",
+    "bridge-unsupported-framework-with-vite-plugin",
+    "extension-split-view-with-session-rules",
+    "openapi-contract-and-generated-code-check",
+    "merge-openapi-fragments-by-domain",
+    "openapi-snapshot-test",
+    "derive-and-inventory-typescript",
+    "protocol-adapter",
+    "domain-model-result-and-injected-context",
+    "problem-details-middleware",
+    "conditional-update-transition",
+    "verify-access-jwt-fail-closed",
+    "go-wasm-worker-with-durable-object",
+    "verus-proof-sync",
+    "model-check-delivery-with-tla",
+    "snapshot-sync-with-etag-and-lease",
+    "d1-as-delivery-queue",
+    "notion-api-retry-without-duplicates",
+  ],
+});

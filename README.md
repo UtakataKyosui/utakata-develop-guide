@@ -1,6 +1,6 @@
 # utakata-develop-guide
 
-UtakataKyosui の個人開発リポジトリと、そこで使っているテクニックをまとめたガイドです。[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)（OKF）v0.3 の書き方に沿った MDX で書き、[Blume](https://github.com/haydenbleasel/blume) でサイトにしています。
+UtakataKyosui が個人開発で使っている構成と、それを支えるテクニックをまとめたガイドです。[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format)（OKF）v0.3 の書き方に沿った MDX で書き、[Blume](https://github.com/haydenbleasel/blume) でサイトにしています。
 
 ## 構成
 
@@ -8,16 +8,30 @@ UtakataKyosui の個人開発リポジトリと、そこで使っているテク
 | :---- | :---- |
 | `guide/index.md` | 目次と bundle のメタデータ（`okf_version` など） |
 | `guide/log.md` | 変更履歴 |
-| `guide/<分類>/*.mdx` | テクニック。1 ファイルに 1 つ書く |
+| `guide/<分類>/*.mdx` | 部品になる手法。1 ファイルに 1 つ書く |
+| `guide/<分類>/meta.ts` | サイドバーの見出しと並び順 |
 | `blume.config.ts` | Blume の設定。OKF の frontmatter キーを宣言している |
 
 OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset として扱われます。OKF のツールで読むときは、ビルドで `dist/` にできる各ページの `.md` を使ってください。
+
+分類は作るもので分けています。
+
+| 分類 | 対象 |
+| :---- | :---- |
+| `harness` | コーディングエージェントのハーネス |
+| `web-app` | Web アプリ（画面、API の契約、サーバー、定期処理） |
+| `monorepo` | モノレポ |
+| `desktop-app` | デスクトップ・モバイルアプリ |
+| `cli` | CLI |
+| `delivery` | CI、配備、運用 |
+| `publishing` | 記事、書籍、動画 |
 
 ## 書き方
 
 - frontmatter に `type` を必ず書き、出典を `sources` と本文の脚注で示す
 - 本文は CommonMark と GFM の範囲で書き、JSX と `import` は使わない。`<` と `{` はバッククォートで囲む
-- 追加したら、同じディレクトリの `index.md`、`guide/index.md`、`guide/log.md` も更新する
+- 技術名ではなく、何を作るときに読むかで分類を選ぶ
+- 追加したら、同じディレクトリの `index.md` と `meta.ts`、`guide/index.md`、`guide/log.md` も更新する
 - 非公開リポジトリの名前や中身は書かない
 
 ## 動かす
