@@ -8,6 +8,7 @@ UtakataKyosui の個人開発リポジトリと、そこで使っているテク
 | :---- | :---- |
 | `guide/index.md` | 目次と bundle のメタデータ（`okf_version` など） |
 | `guide/log.md` | 変更履歴 |
+| `guide/repositories/` | 公開リポジトリの一覧 |
 | `guide/<分類>/*.mdx` | テクニック。1 ファイルに 1 つ書く |
 | `blume.config.ts` | Blume の設定。OKF の frontmatter キーを宣言している |
 

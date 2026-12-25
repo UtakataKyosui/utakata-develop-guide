@@ -6,6 +6,16 @@ description: "UtakataKyosui の個人開発リポジトリと、そこで実際�
 
 UtakataKyosui が個人開発で使っているテクニックを、公開リポジトリのコードを読んでまとめた。1 ページに 1 つの手法を書き、出典には読んだ時点のコミットへのリンクを付けている。非公開のリポジトリと fork は対象にしていない。
 
+## リポジトリ一覧
+
+* [エージェントと開発支援のリポジトリ](repositories/agents.mdx) - Claude Code の Mod とプラグイン、エージェントを動かすハーネス、ローカル LLM のリポジトリ一覧。
+* [CLI・gh 拡張・TUI のリポジトリ](repositories/cli-tools.mdx) - Rust や Go で書いたコマンドラインツール、gh の拡張機能、ターミナルで動くアプリの一覧。
+* [Tauri と Rust のリポジトリ](repositories/tauri-and-rust.mdx) - Tauri のアプリとテンプレート、Rust のライブラリ、Rust で書いたサーバーと Bot の一覧。
+* [Web アプリと UI のリポジトリ](repositories/web-and-ui.mdx) - UI ライブラリ、ポートフォリオ、Web アプリ、ブラウザー拡張の一覧。
+* [生活を助けるアプリと自動化のリポジトリ](repositories/life-tools.mdx) - 持ち物、家事、家計、通知など、日常の手間を減らすために作ったアプリと自動化の一覧。
+* [執筆・資料・動画のリポジトリ](repositories/writing-and-media.mdx) - Zenn の記事と書籍、スライド、動画、文章の検査に使うリポジトリの一覧。
+* [学習・検証・研究のリポジトリ](repositories/learning-and-experiments.mdx) - 新しい言語や仕様を試したもの、開発環境のひな形、AR や 3D の実験、大学の研究で使ったものの一覧。
+
 ## Claude Code とエージェント
 
 * [修正依頼の中身が決まるまで編集を止める Mod](claude-code/block-edits-until-request-is-confirmed.mdx) - 修正依頼を受けたら編集ツールを拒否し、依頼文の引用つきで解釈を書かせるか利用者に質問させてから解禁する。
