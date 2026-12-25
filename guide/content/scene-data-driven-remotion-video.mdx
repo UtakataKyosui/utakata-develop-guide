@@ -1,0 +1,47 @@
+---
+type: Note
+title: "Remotion の動画を、場面のデータと 1 つの部品から組み立てる"
+description: "場面の文言と色を配列に、挿絵を共通座標の SVG に置き、同じ部品を Sequence で並べて紹介動画を作る。"
+tags: ["remotion", "react", "svg", "video"]
+sources:
+  - id: "lifepipe"
+    resource: "https://github.com/UtakataKyosui/utakata-movie-content/blob/61e0ff46ce748af134c52b68fea448d2fae83466/src/LifePipe.tsx"
+    title: "utakata-movie-content LifePipe.tsx"
+  - id: "root"
+    resource: "https://github.com/UtakataKyosui/utakata-movie-content/blob/61e0ff46ce748af134c52b68fea448d2fae83466/src/Root.tsx"
+    title: "utakata-movie-content Root.tsx"
+  - id: "metadata"
+    resource: "https://github.com/UtakataKyosui/utakata-movie-content/blob/61e0ff46ce748af134c52b68fea448d2fae83466/src/helpers/get-media-metadata.ts"
+    title: "utakata-movie-content get-media-metadata.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+場面ごとに部品を書くと、文言や間合いを直すたびに全場面を触ることになる。utakata-movie-content の紹介動画は、7 つの場面を配列に並べ、描画は `Panel` という 1 つの部品に任せている。[^lifepipe]
+
+## やり方
+
+```tsx
+// 抜粋
+{scenes.map((_, i) => (
+  <Sequence key={i} from={i * 240} durationInFrames={240}>
+    <Panel index={i} />
+  </Sequence>
+))}
+```
+
+24 fps で 1 場面 240 フレームなので、1 場面は 10 秒になる。`Sequence` の中では `useCurrentFrame` が 0 から数え直されるため、答えの文字を 60〜76 フレームで出す指定が全場面で同じように効く。[^lifepipe]
+
+挿絵は 300×300 の同じ座標系で描いた SVG で、線の太さや色を親の `svg` にまとめて指定する。画像ファイルを用意しなくても絵柄がそろい、差分もコードで見られる。[^lifepipe]
+
+動画を埋め込む側の場面では、`calculateMetadata` で動画の大きさや fps を先に読み、縦横比から端末の枠を計算する。[^root] 読み取りには mediabunny を使う。[^metadata] こちらは Remotion の公式スターターを元にした部分である。
+
+## 注意点
+
+- 動画全体の長さ 1680 フレームは `Root.tsx` に直接書いてある。場面を足すと 240 フレームぶん伸ばさなければならず、忘れると末尾が切れる
+- 文字は `Hiragino Sans` を指定している。macOS 以外で書き出すと別の書体になる可能性がある（推測）
+
+[^lifepipe]: utakata-movie-content LifePipe.tsx
+[^root]: utakata-movie-content Root.tsx
+[^metadata]: utakata-movie-content get-media-metadata.ts

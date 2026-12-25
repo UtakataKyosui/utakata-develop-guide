@@ -8,4 +8,5 @@
 * **Creation**: [CLI と gh 拡張](cli/index.md) に 6 件を追加した。
 * **Creation**: [Web フロントエンド](web/index.md) に 8 件を追加した。
 * **Creation**: [Cloudflare とサーバーレス運用](cloudflare/index.md) に 6 件を追加した。
+* **Creation**: [記事・書籍・動画の制作](content/index.md) に 5 件を追加した。
 * **Initialization**: OKF v0.3 の書き方に沿った bundle として目次と履歴を置いた。

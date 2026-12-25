@@ -1,0 +1,56 @@
+---
+type: Playbook
+title: "Notion を CMS にした静的サイトで、API クライアントを包んで変換と差分取得を足す"
+description: "Blume に渡す Notion クライアントの一部のメソッドだけを差し替え、未対応ブロックの変換と、更新のないページの本文取得の省略を行う。"
+tags: ["notion-api", "blume", "static-site", "cache"]
+sources:
+  - id: "rose"
+    resource: "https://github.com/UtakataKyosui/blue-rose/blob/784b28f1c182c992d1a23ad347dc81a0e02b41d3/notion-client.ts"
+    title: "blue-rose notion-client.ts"
+  - id: "rebuild"
+    resource: "https://github.com/UtakataKyosui/blue-rose/blob/784b28f1c182c992d1a23ad347dc81a0e02b41d3/.github/workflows/rebuild-notion.yml"
+    title: "blue-rose rebuild-notion.yml"
+  - id: "incremental"
+    resource: "https://github.com/UtakataKyosui/personal-develop-knowledge-db/blob/a69b7e36523aafd9bbe3c6866e7be70e807c3ac1/lib/notion-incremental.ts"
+    title: "personal-develop-knowledge-db notion-incremental.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Blume は Notion のデータベースからページを作れるが、ブックマークや埋め込みのブロックを捨てる。また、ビルドのたびに全ページの本文を取りに行く。Blume 本体を改造せず、渡すクライアントの側で補う。
+
+## 未対応のブロックを変換する
+
+blue-rose は `blocks.children.list` を包み、返ってきたブロックをその場で置き換える。YouTube は動画ブロックに、それ以外のリンクは URL への段落にする。[^rose]
+
+```ts
+// 抜粋
+client.blocks.children.list = async (args) => {
+  const page = await list(args);
+  return { ...page, results: page.results.map(convert) };
+};
+```
+
+Blume から見れば、対応済みのブロックしか届かない。
+
+## 更新のないページは本文を取らない
+
+personal-develop-knowledge-db は、ページ一覧の `last_edited_time` が前回と同じなら、保存しておいたブロックを返す。[^incremental]
+
+- 子を持つブロックは、どのページに属するかを覚えておき、そのページの更新時刻で判定する
+- 複数ページに分かれた応答は、最後まで集めてからキャッシュに入れる
+- 同期ブロックのように更新時刻に出ない編集を拾うため、7 日を過ぎたら取り直す
+- キャッシュの書き込みに失敗してもビルドは続ける。読み込みがオフライン扱いになったときは、キャッシュを上書きしない
+
+## 定期的な再ビルド
+
+blue-rose は GitHub Actions から 1 時間ごとに Vercel の deploy hook を呼ぶ。hook の URL は知っていれば誰でも呼べる秘密なので、応答もエラーも出力しない。[^rebuild]
+
+## 注意点
+
+クライアントのメソッドを上書きする方法は、`@notionhq/client` と Blume の内部の呼び方に依存する。どちらかを更新したら、変換が効いているかを確かめる必要がある。
+
+[^rose]: blue-rose notion-client.ts
+[^rebuild]: blue-rose rebuild-notion.yml
+[^incremental]: personal-develop-knowledge-db notion-incremental.ts
