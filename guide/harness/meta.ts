@@ -12,6 +12,7 @@ export default defineMeta({
     "block-edits-until-request-is-confirmed",
     "taint-session-after-external-content",
     "block-gh-pr-create-until-body-is-complete",
+    "one-agent-per-goal",
     "llm-suggests-rules-decide-routing",
     "single-token-logprobs-as-local-classifier",
     "agent-sdk-on-actions-with-role-permissions",

@@ -1,0 +1,71 @@
+---
+type: Playbook
+title: "やりたいこと 1 つに Agent を 1 つ割り当てる"
+description: "Claude Code では、やりたいことごとに Agent を分ける。ほかの作業のコンテキストを混ぜず、目的を見失わせないための使い方と、それを支える自作 Mod。"
+tags: ["claude-code", "subagent", "context", "mods"]
+sources:
+  - id: "playbook"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/goal-orchestrator/hooks/playbook.ts#L22-L46"
+    title: "utakata-cc-mod goal-orchestrator の手順書"
+  - id: "checkpoint"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/task-checkpoint/README.md"
+    title: "utakata-cc-mod task-checkpoint"
+  - id: "workspace"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/workspace-isolation/README.md"
+    title: "utakata-cc-mod workspace-isolation"
+  - id: "review"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/change-review/README.md"
+    title: "utakata-cc-mod change-review"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T15:00:00Z" }
+---
+
+## 何を解決するか
+
+1 つの Agent に別々の用事を続けて頼むと、前の用事で読んだファイルや決めたことがコンテキストに残り、次の作業に混ざる。用事が増えるほど、もともと何をしたかったのかも埋もれる。
+
+## どうやっているか
+
+やりたいことを 1 つ決め、それに Agent を 1 つ割り当てる。Claude Code を使うときの基本の形にしている。
+
+```mermaid
+flowchart TB
+  w1["やりたいこと A"] --> a1["Agent A"]
+  w2["やりたいこと B"] --> a2["Agent B"]
+  a1 --> c1["A に関わるコンテキストだけ"]
+  a2 --> c2["B に関わるコンテキストだけ"]
+```
+
+- ほかの作業のコンテキストが入り込むのを抑えられる
+- Agent も人も、やりたいことを見失わない
+
+作業の途中で別のやりたいことが出てきたら、今の Agent に続けて頼まず、新しい Agent に渡す。
+
+## 支えている Mod
+
+`utakata-cc-mod` には、この使い方と組み合わせられる Mod がある。
+
+goal-orchestrator は、`/goal` で受け取ったゴールをタスクに分け、それぞれを SubAgent に任せるよう指示する。分けても独立したタスクが 1 つにしかならない小さな変更では、分解と委譲を省く。[^playbook]
+
+task-checkpoint は、ゴールごとに ID を振り、目的、タスク、検証条件をファイルに残す。会話が圧縮されたあとや再開したときに、この内容をプロンプトへ載せ直す。[^checkpoint]
+
+コンテキストを分けても、同じ作業ツリーを同時に書き換えれば変更がぶつかる。並列で書き込むときは、workspace-isolation でタスクごとに git worktree と担当範囲を割り当てる。[^workspace]
+
+change-review は、実装した Agent とは別の SubAgent に差分を点検させる。[^review]
+
+## 注意点
+
+SubAgent は会話の履歴を持たない。分けた分だけ、必要な情報を渡し直すことになる。goal-orchestrator の手順書は、次の内容を依頼文に入れるよう求めている。[^playbook]
+
+- ゴール全体と、その中での位置づけ
+- 目的と完了条件
+- 対象のファイルと守る規約
+- 前の作業の成果
+- 触ってはいけない範囲
+- 報告の形式
+
+→ [自作 Mod 集の構成](mod-collection-layout.mdx)、[SubAgent のモデル選びは LLM に提案させる](llm-suggests-rules-decide-routing.mdx)、[知見の記録を専用 SubAgent に任せる](record-knowledge-with-dedicated-subagent.mdx)
+
+[^playbook]: utakata-cc-mod goal-orchestrator の手順書
+[^checkpoint]: utakata-cc-mod task-checkpoint
+[^workspace]: utakata-cc-mod workspace-isolation
+[^review]: utakata-cc-mod change-review

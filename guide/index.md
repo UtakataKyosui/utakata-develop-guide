@@ -30,6 +30,7 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 
 ### 分担とモデルの選択
 
+* [やりたいこと 1 つに Agent を 1 つ割り当てる](harness/one-agent-per-goal.mdx) - Claude Code では、やりたいことごとに Agent を分ける。ほかの作業のコンテキストを混ぜず、目的を見失わせないための使い方と、それを支える自作 Mod。
 * [SubAgent のモデル選びは LLM に提案させ、リスク判定はローカルの規則で決める](harness/llm-suggests-rules-decide-routing.mdx) - 小さな決定モデルに model と effort を提案させ、認証・決済・削除などの高リスクな依頼は正規表現の規則で effort を引き上げる。
 * [1 トークンの logprobs でローカル LLM を分類器にする](harness/single-token-logprobs-as-local-classifier.mdx) - 文章を生成させず、選択肢の頭文字 1 トークンの確率を読んで、はい・いいえや分類の答えを確率つきで得る。
 * [Claude Agent SDK を GitHub Actions で役割別の権限に分けて動かす](harness/agent-sdk-on-actions-with-role-permissions.mdx) - 所有者のコメントだけで起動し、役割ごとの再利用ワークフローに GITHUB_TOKEN の権限と使えるツールを絞って渡す。
