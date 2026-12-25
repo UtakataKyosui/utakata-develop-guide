@@ -7,10 +7,7 @@ export default defineMeta({
     "index",
     "repository-harness-layout",
     "mod-collection-layout",
-    "instructions",
-    "interventions",
-    "delegation",
-    "verification",
-    "improvement",
+    "basics",
+    "advanced",
   ],
 });

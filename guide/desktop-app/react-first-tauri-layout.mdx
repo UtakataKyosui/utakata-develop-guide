@@ -143,11 +143,11 @@ crate はほかにもあり、図では変換に関わるものだけを描い�
 
 変換のように長くかかる処理では、command は待たずに返り、進捗は event で送る。音声データそのものは画面へ送らない。同時に動かすのは 1 件で、取り消しも受け付ける。[^render]
 
-→ [IPC の契約を共有の fixture で両側から確かめる](ipc-contract-shared-fixtures.mdx)、[invoke の失敗を種類ごとの型に分ける](classify-ipc-rejections.mdx)
+→ [IPC の契約を共有の fixture で両側から確かめる]((advanced)/ipc-contract-shared-fixtures.mdx)、[invoke の失敗を種類ごとの型に分ける]((advanced)/classify-ipc-rejections.mdx)
 
 型を手で書かずに生成する方法もある。
 
-→ [tauri-specta の生成物をコミットしてずれを検査する](generated-bindings-drift-check.mdx)
+→ [tauri-specta の生成物をコミットしてずれを検査する]((basics)/generated-bindings-drift-check.mdx)
 
 ## 未完成の機能を切り離す
 
@@ -159,7 +159,7 @@ crate はほかにもあり、図では変換に関わるものだけを描い�
 
 変更が Rust だけなら画面の検査を省き、画面だけなら Rust を省く。両側にまたがる IPC の fixture と Tauri の設定は、どちらの検査も動かす。[^dev]
 
-→ [分からない変更を全検査に倒す](../delivery/(checks)/fail-closed-change-detection.mdx)、[Tauri に依存しない core crate を作る](core-crate-without-tauri.mdx)
+→ [分からない変更を全検査に倒す](../delivery/(basics)/(checks)/fail-closed-change-detection.mdx)、[Tauri に依存しない core crate を作る]((basics)/core-crate-without-tauri.mdx)
 
 [^vrm]: vrm-desktop を Tauri に移したコミット
 [^vrmdata]: vrm-desktop のネイティブ呼び出し

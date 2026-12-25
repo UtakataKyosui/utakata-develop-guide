@@ -60,7 +60,7 @@ roadmap-creator は、リポジトリのルートがアプリ本体である。`
 
 `apps/web` を作らないので、配備の設定やスクリプトのパスが短い。代わりに、ルートで動かすコマンドの対象があいまいになる。`vite.config.ts` に `defaultPackage: "."` を書いて、開発とビルドの対象を固定している。[^rcvite]
 
-目的は配布ではなく依存の向きを守ることなので、[lint での境界の検査](package-boundary-lint.mdx)と組で使う。2 つ目のアプリができたら、次の形に移す。
+目的は配布ではなく依存の向きを守ることなので、[lint での境界の検査]((basics)/package-boundary-lint.mdx)と組で使う。2 つ目のアプリができたら、次の形に移す。
 
 ## apps と packages に分ける
 
@@ -76,7 +76,7 @@ vite-plus-supabase-tanstack-start は、画面の `apps/web` と、API の契約
 
 よく使う操作は `justfile` に 1 行ずつ並べ、中では moon を呼ぶ。[^just] 開発者が覚えるのは `just check` だけで済む。
 
-→ [moon でタスクの依存関係を持つ](moon-task-graph.mdx)
+→ [moon でタスクの依存関係を持つ]((advanced)/moon-task-graph.mdx)
 
 ## Cargo workspace に画面を同居させる
 
@@ -88,10 +88,10 @@ voice-compass は、`crates/` のライブラリと CLI、`src-tauri/` のアプ
 
 ## どの形でも要るもの
 
-- 依存の向きを 1 つに決め、[逆向きを検査で止める](package-boundary-lint.mdx)
-- 版は [`pnpm-workspace.yaml` のカタログ](pnpm-install-policy.mdx)など 1 か所にまとめる
-- 生成物をコミットするなら、[作り直して差分がないことを確かめる](generated-code-drift.mdx)
-- CI で動かす範囲を絞るときは、[分からない変更を全検査に倒す](../delivery/(checks)/fail-closed-change-detection.mdx)
+- 依存の向きを 1 つに決め、[逆向きを検査で止める]((basics)/package-boundary-lint.mdx)
+- 版は [`pnpm-workspace.yaml` のカタログ]((advanced)/pnpm-install-policy.mdx)など 1 か所にまとめる
+- 生成物をコミットするなら、[作り直して差分がないことを確かめる]((basics)/generated-code-drift.mdx)
+- CI で動かす範囲を絞るときは、[分からない変更を全検査に倒す](../delivery/(basics)/(checks)/fail-closed-change-detection.mdx)
 
 [^rc]: roadmap-creator のパッケージ境界
 [^rcvite]: roadmap-creator vite.config.ts

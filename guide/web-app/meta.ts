@@ -7,9 +7,7 @@ export default defineMeta({
     "index",
     "single-worker-app-layout",
     "rust-server-with-inertia-layout",
-    "ui",
-    "api",
-    "server",
-    "integrations",
+    "basics",
+    "advanced",
   ],
 });

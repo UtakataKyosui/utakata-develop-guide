@@ -73,7 +73,7 @@ Skill の正本は `.agents/skills/` に置き、Claude Code には相対シン�
 
 外部の Skill は一般向けに書かれているので、リポジトリの決まりと食い違うことがある。その場合は `AGENTS.md`、lint 設定、`docs/` を優先すると明記してある。書いておかないと、使っていない ESLint を Skill の助言どおりに入れてしまう。[^skills]
 
-→ [AGENTS.md と .agents/skills を正本にして共有する]((instructions)/share-agent-instructions-across-tools.mdx)
+→ [AGENTS.md と .agents/skills を正本にして共有する]((basics)/(instructions)/share-agent-instructions-across-tools.mdx)
 
 ## 介入する Mod
 
@@ -92,7 +92,7 @@ Mod は手元で実行されるコードで、この構成ではバージョン�
 
 `.ael/system.k` に書いてあるのは、`api-contract`、`domain`、`ui`、アプリの依存の向きだけである。[^ael] 振る舞いまで書こうとせず、機械で照合できる範囲に絞っている。同じ方針は lint にもあり、パッケージ名での import は lint、相対パスでの逆向きの import は `ael check` が見つける。[^agentic]
 
-→ [AEL の設計契約を 3 か所で検査する]((verification)/ael-contracts-in-three-gates.mdx)、[パッケージの依存の向きを lint で固定する](../monorepo/package-boundary-lint.mdx)
+→ [AEL の設計契約を 3 か所で検査する]((basics)/(verification)/ael-contracts-in-three-gates.mdx)、[パッケージの依存の向きを lint で固定する](../monorepo/(basics)/package-boundary-lint.mdx)
 
 ## 検証の入口は 1 つにする
 

@@ -1,0 +1,10 @@
+import { defineMeta } from "blume";
+
+export default defineMeta({
+  title: "検証",
+  display: "flat",
+  pages: [
+    "reuse-successful-checks",
+    "layered-rust-quality",
+  ],
+});

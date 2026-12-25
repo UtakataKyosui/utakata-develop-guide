@@ -6,10 +6,7 @@ export default defineMeta({
   pages: [
     "index",
     "manuscript-and-renderer-layout",
-    "protect-notation-before-rewrite",
-    "safe-autofix-for-prose",
-    "zenn-source-to-print-pdf",
-    "notion-as-cms-for-static-site",
-    "scene-data-driven-remotion-video",
+    "basics",
+    "advanced",
   ],
 });

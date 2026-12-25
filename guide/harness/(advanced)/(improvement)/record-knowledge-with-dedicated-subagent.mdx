@@ -1,0 +1,49 @@
+---
+type: "Playbook"
+title: "知見の記録を、道具を絞った専用 SubAgent に任せる"
+description: "会話から出た知見をバックグラウンドの SubAgent に渡し、秘密情報を伏せてから Notion に下書きとして残す。"
+tags: ["claude-code", "mods", "subagent", "knowledge-management"]
+sources:
+  - id: "reg"
+    resource: "https://github.com/UtakataKyosui/personal-develop-knowledge-db/blob/a69b7e36523aafd9bbe3c6866e7be70e807c3ac1/plugins/knowledge-recorder/hooks/register.ts"
+    title: "personal-develop-knowledge-db knowledge-recorder/hooks/register.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+作業中に分かったことは、あとで書こうとすると忘れる。かといって本体のエージェントに書かせると、検索や重複の確認で作業の文脈が埋まる。`knowledge-recorder` は、記録だけを行う SubAgent を Mod から登録して分担させる。
+
+## どうやっているか
+
+`session.start` で SubAgent を登録する。使える道具は `ToolSearch` と、Notion の検索・取得・作成だけに絞っている[^reg]。
+
+```ts
+await $.agent.register({
+  name: AGENT,
+  // description と prompt は省略
+  tools: ['ToolSearch', tools.search, tools.fetch, tools.create],
+  model: text(options, 'model', 'sonnet'),
+  background: true,
+  omitClaudeMd: true,
+  maxTurns: 12,
+})
+```
+
+いつ記録するかは、`prompt.compose` でシステムプロンプトに 1 節を足して伝える。記録する価値のある知見と、記録しないもの（そのリポジトリだけの話、作業ログ、認証情報、非公開リポジトリの名前）を並べて書いている[^reg]。
+
+SubAgent に渡す文は `tool.call` のフックで `$.session.redact` に通す。伏せる処理が失敗したら、素通しにせず記録そのものを見送る[^reg]。
+
+書き込む先のページは Status を `Draft` に固定し、本文に別の値を指示されても従わないようにプロンプトで決めている。公開するかどうかは人が決める。
+
+## 使っているリポジトリ
+
+`personal-develop-knowledge-db`。同じリポジトリの Blume サイトが、Notion のうち公開済みのページを取り込む。取り込み側の工夫は [Notion を CMS にする手法](../../../publishing/(advanced)/notion-as-cms-for-static-site.mdx)に書いた。
+
+## 注意点
+
+- SubAgent は会話の履歴を読めない。親が書く依頼文に、組み合わせたもの、解決した課題、落とし穴を全部入れる必要がある
+- 記録しないものの判断は LLM に任せている。`Draft` のまま人が読む前提で成り立つ
+- 動作は未確認
+
+[^reg]: personal-develop-knowledge-db knowledge-recorder/hooks/register.ts
