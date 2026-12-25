@@ -1,0 +1,66 @@
+---
+type: Playbook
+title: "ドメインロジックを Result 型と注入した時計・ID で純粋に保つ"
+description: "失敗を例外ではなく Result で返し、現在時刻と ID の生成を引数で渡して、テストの結果が毎回同じになるドメインモデルを作る。"
+tags: ["typescript", "domain-model", "testing", "zod"]
+sources:
+  - id: "result"
+    resource: "https://github.com/UtakataKyosui/entities-models/blob/0444d707040f3b7d16ff7fcf17d22f9b6f8fbae8/packages/utils-core/src/result.ts"
+    title: "entities-models result.ts"
+  - id: "deps"
+    resource: "https://github.com/UtakataKyosui/entities-models/blob/0444d707040f3b7d16ff7fcf17d22f9b6f8fbae8/packages/utils-core/src/deps.ts"
+    title: "entities-models deps.ts"
+  - id: "persist"
+    resource: "https://github.com/UtakataKyosui/entities-models/blob/0444d707040f3b7d16ff7fcf17d22f9b6f8fbae8/packages/utils-core/src/persist.ts"
+    title: "entities-models persist.ts"
+  - id: "ids"
+    resource: "https://github.com/UtakataKyosui/entities-models/blob/0444d707040f3b7d16ff7fcf17d22f9b6f8fbae8/packages/btsu/src/models/ids.ts"
+    title: "entities-models btsu ids.ts"
+  - id: "pkg"
+    resource: "https://github.com/UtakataKyosui/entities-models/blob/0444d707040f3b7d16ff7fcf17d22f9b6f8fbae8/packages/btsu/package.json"
+    title: "entities-models btsu package.json"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+持ち物や服、予定のモデルは複数のアプリで使い回したい。ところが関数の中で `new Date()` や UUID の生成をするとテストの期待値が書けず、例外を投げると呼び出し側が失敗の種類を型で知れない。entities-models は、この 2 つを共通パッケージ `utils-core` で解いている。
+
+## 失敗は値で返す
+
+```ts
+export type Result<T, E = DomainError> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: E };
+```
+
+`ok` で絞り込むと `value` か `error` のどちらかだけが見える。分岐には人向けの文言ではなく `error.code` を使う決まりである。[^result]
+
+## 時計と ID は最後の引数で渡す
+
+作成や操作の関数は、最後の引数に `OpContext` を受け取る。アプリでは `defaultContext`、テストでは固定の時計と連番の ID を渡す。[^deps]
+
+```ts
+const ctx: OpContext = {
+  clock: fixedClock("2026-01-01T00:00:00.000Z"),
+  ids: sequentialIdGenerator("item"), // item-1, item-2, ...
+};
+```
+
+`fixedClock` に渡す文字列はミリ秒まで要る。`2026-01-01T00:00:00Z` を渡すと、作成関数がすべて `VALIDATION_FAILED` を返すとコメントにある。[^deps]
+
+## 外との境目
+
+保存は `persist(result, send, { parse })` に任せる。`result` が失敗なら `send` を呼ばずにそのまま返し、`send` の例外は `SEND_FAILED` に変え、応答は `parse` で検証する。HTTP クライアントには依存しない。[^persist]
+
+ID は Zod の `brand` で種類を分け、`ItemId` の場所に `LoanId` を渡すと型エラーになる。`asItemId` は検査なしで型を付けるだけなので、外から来た文字列には検証つきの関数を使う。[^ids]
+
+## 配布の工夫
+
+`btsu` は models、core、valibot を別の入口に分け、valibot は任意の peer dependency にしている。公開前の検査には `publint` と `attw` を使う。[^pkg]
+
+[^result]: entities-models result.ts
+[^deps]: entities-models deps.ts
+[^persist]: entities-models persist.ts
+[^ids]: entities-models btsu ids.ts
+[^pkg]: entities-models btsu package.json

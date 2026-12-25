@@ -1,0 +1,59 @@
+---
+type: Playbook
+title: "Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く"
+description: "Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。"
+tags: ["cloudflare-workers", "go", "webassembly", "durable-objects"]
+sources:
+  - id: "bridge"
+    resource: "https://github.com/UtakataKyosui/dth-msg/blob/fe30777d4963fda962138f9244644d9bff5ec1ab/worker/index.js"
+    title: "dth-msg worker/index.js"
+  - id: "main"
+    resource: "https://github.com/UtakataKyosui/dth-msg/blob/fe30777d4963fda962138f9244644d9bff5ec1ab/cmd/worker/main.go"
+    title: "dth-msg cmd/worker/main.go"
+  - id: "size"
+    resource: "https://github.com/UtakataKyosui/dth-msg/blob/fe30777d4963fda962138f9244644d9bff5ec1ab/scripts/worker-size.mjs"
+    title: "dth-msg worker-size.mjs"
+  - id: "check"
+    resource: "https://github.com/UtakataKyosui/dth-msg/blob/fe30777d4963fda962138f9244644d9bff5ec1ab/scripts/check-worker-size.mjs"
+    title: "dth-msg check-worker-size.mjs"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+dth-msg は同じ Go のロジックを、普通のサーバー（`cmd/server`）と Cloudflare Workers（`cmd/worker`）の両方で動かす。Workers 用に書き直すと 2 つの実装がずれるので、違いを入口だけに押し込めている。
+
+## Go 側
+
+`js && wasm` のビルドタグを付けた `main.go` が、`dthRequest` という関数を JavaScript に公開する。中では `httptest.NewRequest` と `httptest.NewRecorder` で要求と応答を組み立て、サーバー版と同じ `ServeHTTP` を呼ぶ。保存は `Save` の中で JavaScript の Promise を待つ `workerStore` に差し替える。[^main]
+
+```go
+// 抜粋
+res := httptest.NewRecorder()
+service.ServeHTTP(res, req)
+```
+
+## JavaScript 側
+
+全リクエストを 1 つの Durable Object に集め、状態に触る処理を Promise の列につないで 1 件ずつ動かす。[^bridge]
+
+```js
+const result = this.queue.then(() => this.handle(request, body));
+this.queue = result.catch(() => {});
+return await result;
+```
+
+認証の検証と本文の読み込みは列の外で済ませる。遅い送信者や未認証の要求が、監視の処理を待たせないようにするためである。cron も同じ入口を通るので、認可の判定は Go の 1 か所にまとまる。[^bridge]
+
+## 大きさの検査
+
+Go の Wasm は大きいので、`wrangler deploy --dry-run` の出力を測り、上限を超えたら失敗させる。[^check] ファイルの合計が Wrangler の表示する `Total Upload` と一致しないときも止める。Wrangler の出力の形が変わり、測り間違えたまま通るのを防いでいる。[^size]
+
+## 注意点
+
+上限の 64 MiB は、2026-11-07 に公式の制限を確かめた値としてコメントにある。制限は変わりうるので、使うときに確かめ直す。全リクエストを 1 つの Durable Object に通す作りは、持ち主が 1 人のアプリだから成り立つ（推測）。
+
+[^bridge]: dth-msg worker/index.js
+[^main]: dth-msg cmd/worker/main.go
+[^size]: dth-msg worker-size.mjs
+[^check]: dth-msg check-worker-size.mjs

@@ -1,0 +1,41 @@
+---
+type: Playbook
+title: "D1 をリース付きの配送キューにして、定時通知の二重送信と取りこぼしを抑える"
+description: "毎分の cron で通知の予定を D1 に作り、期限付きの取得、指数バックオフ、送信直前の再確認を経て Web Push を送る。"
+tags: ["cloudflare-workers", "d1", "rust", "web-push", "cron"]
+sources:
+  - id: "delivery"
+    resource: "https://github.com/UtakataKyosui/hypersig-learn/blob/cbfa01fab5ece8ea5ab487a167b930733d745151/src/delivery.rs"
+    title: "hypersig-learn delivery.rs"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+定時の通知を cron から直接送ると、実行が重なれば二重に届き、途中で落ちれば届かない。hypersig-learn（Rust の Worker）は、予定、配送、送信結果を D1 の行として持ち、何度実行しても同じ結果に寄るようにしている。以下はすべて `delivery.rs` の実装による。[^delivery]
+
+## やり方
+
+予定の作成。通知の ID を「枠・時刻・設定の改訂番号」から決め、`INSERT OR IGNORE` で入れる。同じ分に cron が 2 回動いても行は増えない。
+
+取得。1 件ずつ `UPDATE ... RETURNING` で `sending` に変え、`lease_until` に 120 秒後の時刻を入れる。`pending` の行に加えて、期限の切れた `sending` の行も拾うので、落ちた実行の続きを次の実行が引き継ぐ。
+
+送信直前の確認。取得してから設定が変わっていないかを改訂番号と予定の再計算で見て、合わなければ `cancelled` にする。
+
+完了。更新の条件に `lease_until` の値を入れる。
+
+```sql
+-- 抜粋
+UPDATE notification_deliveries SET state=?4, next_attempt_at=?5, lease_until=NULL
+WHERE job_id=?1 AND subscription_id=?2 AND state='sending' AND lease_until=?3
+```
+
+リースを失った古い実行が遅れて結果を書こうとしても、値が違うので 0 行になる。失効した購読を無効にするときも同じ条件を付け、再登録された新しい購読を巻き込まない。
+
+再試行。一時的な失敗は 30 秒 × 2 の試行回数乗だけ待ち、6 回か 15 分の期限で打ち切る。1 回の実行で扱うのは 100 件までで、残りは次の cron に回す。
+
+## 注意点
+
+送信が終わってから完了を書く前に落ちると、次の実行がもう一度送る。二重送信をなくす仕組みではなく、減らす仕組みである。通知の `tag` に同じ ID を使っているので、端末側では同じ通知として置き換わる見込みだが、動作は未確認。
+
+[^delivery]: hypersig-learn delivery.rs

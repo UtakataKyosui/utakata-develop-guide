@@ -1,0 +1,56 @@
+---
+type: Playbook
+title: "Google Apps Script を TypeScript で書き、1 リポジトリから複数プロジェクトを配備する"
+description: "Rolldown で 1 ファイルにまとめてトップレベル関数を自動生成し、node:vm で GAS と同じ読まれ方を試してから clasp で push する。"
+tags: ["google-apps-script", "typescript", "rolldown", "clasp", "automation"]
+sources:
+  - id: "rolldown"
+    resource: "https://github.com/UtakataKyosui/utakata-my-gas-ts/blob/4b22dfaf8bef5dacf5c3e6afb78b74da9e368e23/rolldown.config.ts"
+    title: "utakata-my-gas-ts rolldown.config.ts"
+  - id: "projects"
+    resource: "https://github.com/UtakataKyosui/utakata-my-gas-ts/blob/4b22dfaf8bef5dacf5c3e6afb78b74da9e368e23/scripts/gas-projects.mjs"
+    title: "utakata-my-gas-ts gas-projects.mjs"
+  - id: "smoke"
+    resource: "https://github.com/UtakataKyosui/utakata-my-gas-ts/blob/4b22dfaf8bef5dacf5c3e6afb78b74da9e368e23/scripts/smoke.mjs"
+    title: "utakata-my-gas-ts smoke.mjs"
+  - id: "triggers"
+    resource: "https://github.com/UtakataKyosui/utakata-my-gas-ts/blob/4b22dfaf8bef5dacf5c3e6afb78b74da9e368e23/src/triggers.ts"
+    title: "utakata-my-gas-ts triggers.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Google Apps Script（GAS）は、トップレベルの `function name() {}` しかトリガーやエディターから呼べない。モジュールに分けた TypeScript をそのままバンドルすると、関数が隠れて呼べなくなる。
+
+## ビルド
+
+IIFE として出力し、戻り値を `_GAS` に入れる。自作の Rolldown プラグインが、エントリーの export 名ごとに委譲用の関数を末尾へ足す。[^rolldown]
+
+```js
+// 生成されるコードの形
+function autoLabelNewMail() {
+  return _GAS.autoLabelNewMail.apply(this, arguments);
+}
+```
+
+`export` がない場合や、名前が識別子として使えない場合はビルドを止める。`appsscript.json` も JSON として読めるか確かめてから出力に加える。[^rolldown]
+
+機能ごとに GAS のプロジェクトを分け、一覧を `gas-projects.mjs` に置く。ビルド、検査、配備が同じ一覧を読み、環境変数 `GAS_PROJECT` で対象を絞れる。[^projects]
+
+## 配備前の検査
+
+`smoke.mjs` は、出力した `Code.js` を `vm.Script` で読む。これは GAS と同じクラシックスクリプトとしての解釈なので、`import` が残っていれば構文エラーになる。GmailApp などは定義していないため、トップレベルで GAS のサービスを呼ぶコードも ReferenceError で見つかる。公開関数の一覧と実際の export が一致するかも比べる。[^smoke]
+
+## トリガーの登録
+
+時間主導トリガーの設定もコードに置く。`setupTriggersWith` は設定を先に検証し、管理対象の関数のトリガーを消してから作り直すので、何度実行しても関数ごとに 1 つになる。検証に失敗したときは既存のトリガーに触らない。[^triggers]
+
+## 注意点
+
+`everyMinutes` に渡せるのは 1、5、10、15、30 だけで、ほかの値は実行時エラーになると `triggers.config.ts` のコメントにある。検査では実際の Gmail やカレンダーの操作は確かめられない。
+
+[^rolldown]: utakata-my-gas-ts rolldown.config.ts
+[^projects]: utakata-my-gas-ts gas-projects.mjs
+[^smoke]: utakata-my-gas-ts smoke.mjs
+[^triggers]: utakata-my-gas-ts triggers.ts
