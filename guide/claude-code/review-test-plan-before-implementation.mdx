@@ -1,0 +1,60 @@
+---
+type: "Playbook"
+title: "実装の前に、別のエージェントへテスト計画を審査させる"
+description: "書き込みもコマンド実行もできない審査役が、Issue の受け入れ条件とテスト計画を突き合わせ、合格するまで実装を始めない。"
+tags: ["claude-code", "tdd", "subagent", "issue-driven"]
+sources:
+  - id: "agent"
+    resource: "https://github.com/UtakataKyosui/my-cc-plugin/blob/8eb62cff0b7092f4d9c0c52329211521e3d662cf/plugins/issue-driven-flow/agents/tdd-test-reviewer.md"
+    title: "my-cc-plugin tdd-test-reviewer.md"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/my-cc-plugin/blob/8eb62cff0b7092f4d9c0c52329211521e3d662cf/plugins/issue-driven-flow/README.md"
+    title: "my-cc-plugin issue-driven-flow README.md"
+  - id: "hook"
+    resource: "https://github.com/UtakataKyosui/my-cc-plugin/blob/8eb62cff0b7092f4d9c0c52329211521e3d662cf/plugins/issue-driven-flow/hooks/scripts/check-test-exists.py"
+    title: "my-cc-plugin check-test-exists.py"
+  - id: "plan"
+    resource: "https://github.com/UtakataKyosui/my-cc-plugin/blob/8eb62cff0b7092f4d9c0c52329211521e3d662cf/plugins/issue-driven-flow/hooks/scripts/validate-fix-plan.py"
+    title: "my-cc-plugin validate-fix-plan.py"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+実装するエージェントにテストも考えさせると、自分の実装が通るテストを書きやすい。`issue-driven-flow` は、実装に入る前のテスト計画を別の SubAgent に審査させ、`PASS` が出るまで実装を始めない流れにしている[^readme]。
+
+## どうやっているか
+
+審査役の `tdd-test-reviewer` は、読む道具しか持たない[^agent]。
+
+```yaml
+tools:
+  - Read
+  - Glob
+  - Grep
+disallowedTools:
+  - Write
+  - Edit
+  - Bash
+permissionMode: plan
+maxTurns: 12
+```
+
+見る順番も決めている。受け入れ条件を列挙し、条件ごとに対応するテストを探し、異常系と境界値の抜けを調べる。Red で失敗する理由が、構文エラーや環境の不備でなく未実装の振る舞いであることも確かめる。返す判定は `PASS` か `CHANGES_REQUESTED` の 2 つに限る[^agent]。
+
+別に、対応するテストのない実装ファイルへの編集を止める PreToolUse hook もある。こちらは既定で無効で、`TDD_ENFORCE_ENABLED` か `settings.json` で有効にしたときだけ働く。全部入りのプラグインを入れただけで、すべての編集が止まるのを避けるためである[^hook]。
+
+## 使っているリポジトリ
+
+`my-cc-plugin` の `issue-driven-flow`。Issue の選定から PR、レビュー対応、後片付けまでをコマンドでつなぐプラグインの一部になっている。
+
+## 注意点
+
+- 審査を通すまで実装しない決まりは、コマンドの手順書で伝えている。hook のように機械で止めるものではない
+- 同じプラグインの `validate-fix-plan.py` は、SubAgent が書いた JSON の必須キーを調べるが、不備があっても警告だけで終了コード 0 を返す。止めたい検査に流用するなら、終了コードを変える[^plan]
+- 動作は未確認
+
+[^agent]: my-cc-plugin tdd-test-reviewer.md
+[^readme]: my-cc-plugin issue-driven-flow README.md
+[^hook]: my-cc-plugin check-test-exists.py
+[^plan]: my-cc-plugin validate-fix-plan.py

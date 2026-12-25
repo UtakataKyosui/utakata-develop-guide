@@ -1,0 +1,65 @@
+---
+type: Playbook
+title: "Claude Agent SDK を GitHub Actions で役割別の権限に分けて動かす"
+description: "所有者のコメントだけで起動し、役割ごとの再利用ワークフローに GITHUB_TOKEN の権限と使えるツールを絞って渡す。"
+tags: ["claude-agent-sdk", "github-actions", "security"]
+sources:
+  - id: "wf"
+    resource: "https://github.com/UtakataKyosui/claude-sdk-harness/blob/ceef8cdfd3839b9b1858ea863625f85c1887a0d6/.github/workflows/claude-dispatcher.yml#L12-L82"
+    title: "claude-sdk-harness claude-dispatcher.yml"
+  - id: "runner"
+    resource: "https://github.com/UtakataKyosui/claude-sdk-harness/blob/ceef8cdfd3839b9b1858ea863625f85c1887a0d6/.github/agent/src/mastra-runner.ts#L49-L143"
+    title: "claude-sdk-harness mastra-runner.ts"
+  - id: "config"
+    resource: "https://github.com/UtakataKyosui/claude-sdk-harness/blob/ceef8cdfd3839b9b1858ea863625f85c1887a0d6/.github/agent/src/default-config.ts#L3-L49"
+    title: "claude-sdk-harness default-config.ts"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/claude-sdk-harness/blob/ceef8cdfd3839b9b1858ea863625f85c1887a0d6/README.md"
+    title: "claude-sdk-harness README.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+Issue のコメントで動くエージェントは、誰でも書ける文章を入力に受け取り、書き込み権限のあるトークンを持つ。`claude-sdk-harness` は、起動できる人、ジョブの権限、エージェントのツールをそれぞれ別の場所で絞っている。
+
+## どうやっているか
+
+起動はリポジトリ所有者の `issue_comment` に限る。振り分けのジョブは読み取り権限だけで役割名を決め、役割ごとの `workflow_call` に必要な権限を渡す。[^wf]
+
+```yaml
+# claude-dispatcher.yml の抜粋
+reviewer:
+  needs: dispatch
+  if: >-
+    github.event_name == 'issue_comment' &&
+    github.event.action == 'created' &&
+    github.event.comment.user.login == github.repository_owner &&
+    needs.dispatch.outputs.role == 'reviewer'
+  uses: ./.github/workflows/claude-role-reviewer.yml
+  permissions:
+    contents: read
+    issues: write
+    pull-requests: write
+```
+
+ランナーは起動後にコメントを GitHub API から取り直し、投稿者と本文がイベントと一致することを確かめる。[^runner]
+
+SDK には組み込みツールを渡さない。`tools: []` と `settingSources: []` にして、自作の狭い GitHub ツールだけを `allowedTools` に並べ、`permissionMode: "dontAsk"` で動かす。役割ごとのツールは設定ファイルに書く。レビュー担当には PR の差分を読むツールを渡し、PR を作るツールは渡さない。[^runner][^config]
+
+投稿の前には、出力からトークンの文字列を伏せる処理を通す。
+
+## 使っているリポジトリ
+
+`claude-sdk-harness`。
+
+## 注意点
+
+- 所有者の login との完全一致なので、Organization のリポジトリでは個人のコメントで起動できない[^readme]
+- `designer` と `architect` のジョブにも `contents: write` が付いている。ツールの一覧に PR 作成はないので、権限はさらに絞れる余地がある[^wf][^config]
+- ファイルの書き込みや commit はまだ提供していない[^readme]
+
+[^wf]: claude-sdk-harness claude-dispatcher.yml
+[^runner]: claude-sdk-harness mastra-runner.ts
+[^config]: claude-sdk-harness default-config.ts
+[^readme]: claude-sdk-harness README.md

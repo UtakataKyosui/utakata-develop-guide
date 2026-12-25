@@ -6,6 +6,23 @@ description: "UtakataKyosui の個人開発リポジトリと、そこで実際�
 
 UtakataKyosui が個人開発で使っているテクニックを、公開リポジトリのコードを読んでまとめた。1 ページに 1 つの手法を書き、出典には読んだ時点のコミットへのリンクを付けている。非公開のリポジトリと fork は対象にしていない。
 
+## Claude Code とエージェント
+
+* [修正依頼の中身が決まるまで編集を止める Mod](claude-code/block-edits-until-request-is-confirmed.mdx) - 修正依頼を受けたら編集ツールを拒否し、依頼文の引用つきで解釈を書かせるか利用者に質問させてから解禁する。
+* [検証結果を作業ツリーの指紋に結び付けて「古い成功」を無効にする](claude-code/tie-test-results-to-worktree-fingerprint.mdx) - テストを実行した時点の git の状態をハッシュにして残し、その後に変更があれば成功を未検証に戻す。
+* [外部の内容を読んだあとだけ、危険な操作の許可を厳しくする](claude-code/taint-session-after-external-content.mdx) - Web や MCP から内容を取り込んだら印を付け、以後の設定変更や外部送信を要確認か拒否に切り替える。
+* [SubAgent のモデル選びは LLM に提案させ、リスク判定はローカルの規則で決める](claude-code/llm-suggests-rules-decide-routing.mdx) - 小さな決定モデルに model と effort を提案させ、認証・決済・削除などの高リスクな依頼は正規表現の規則で effort を引き上げる。
+* [1 トークンの logprobs でローカル LLM を分類器にする](claude-code/single-token-logprobs-as-local-classifier.mdx) - 文章を生成させず、選択肢の頭文字 1 トークンの確率を読んで、はい・いいえや分類の答えを確率つきで得る。
+* [Claude Agent SDK を GitHub Actions で役割別の権限に分けて動かす](claude-code/agent-sdk-on-actions-with-role-permissions.mdx) - 所有者のコメントだけで起動し、役割ごとの再利用ワークフローに GITHUB_TOKEN の権限と使えるツールを絞って渡す。
+* [AEL の設計契約を編集時・コミット時・CI の 3 か所で検査する](claude-code/ael-contracts-in-three-gates.mdx) - コンポーネントの担当ファイルと禁止する依存を .ael/ に書き、Claude Code の hook、pre-commit、CI で同じ仕様を検査する。
+* [gh pr create を PreToolUse hook で検査し、足りない項目を返す](claude-code/block-gh-pr-create-until-body-is-complete.mdx) - PR を作る直前にテンプレートの見出し、スクリーンショット、秘密らしい文字列、ブランチを調べ、違反を全部まとめて返す。
+* [AGENTS.md と .agents/skills を正本にして複数のエージェントで共有する](claude-code/share-agent-instructions-across-tools.mdx) - 指示は AGENTS.md、Skill は .agents/skills に置き、Claude Code からは import とシンボリックリンクで読ませる。
+* [LLM のレビューを JSON で受け取り、検証に通ったものだけ PR に投稿する](claude-code/validate-llm-review-before-posting.mdx) - レビューの出力を構造化し、修正案のないコメントや少なすぎる指摘を CLI が拒否してから GitHub に投稿する。
+* [Claude Code の失敗をテレメトリから拾い、指紋で重複を除いて Issue にする](claude-code/turn-agent-failures-into-deduplicated-issues.mdx) - 失敗イベントから時刻やパスを消してハッシュにし、Issue の本文に埋めて、同じ失敗の二重起票を防ぐ。
+* [CLI がエージェントから使いやすいかを CI で検査する](claude-code/test-cli-for-agent-friendliness-in-ci.mdx) - 終了コードの使い分け、非対話での完了、JSON 出力などを、実際に CLI を起動するシェルスクリプトで確かめる。
+* [知見の記録を、道具を絞った専用 SubAgent に任せる](claude-code/record-knowledge-with-dedicated-subagent.mdx) - 会話から出た知見をバックグラウンドの SubAgent に渡し、秘密情報を伏せてから Notion に下書きとして残す。
+* [実装の前に、別のエージェントへテスト計画を審査させる](claude-code/review-test-plan-before-implementation.mdx) - 書き込みもコマンド実行もできない審査役が、Issue の受け入れ条件とテスト計画を突き合わせ、合格するまで実装を始めない。
+
 ## CI とリリース
 
 * [ジョブを差分で間引き、必須チェックは集約ジョブ 1 つにまとめる](ci/aggregate-required-check.mdx) - ワークフローは必ず起動させ、変更に関係するジョブだけを動かし、最後の集約ジョブだけをブランチ保護の必須チェックにする構成。

@@ -1,0 +1,52 @@
+---
+type: Playbook
+title: "修正依頼の中身が決まるまで編集を止める Mod"
+description: "修正依頼を受けたら編集ツールを拒否し、依頼文の引用つきで解釈を書かせるか利用者に質問させてから解禁する。"
+tags: ["claude-code", "mods", "hooks"]
+sources:
+  - id: "register"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/clarify-fix-request/hooks/register.ts#L15-L64"
+    title: "utakata-cc-mod clarify-fix-request/hooks/register.ts"
+  - id: "policy"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/clarify-fix-request/hooks/policy.ts#L1-L151"
+    title: "utakata-cc-mod clarify-fix-request/hooks/policy.ts"
+  - id: "settings"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/.claude/settings.json#L19-L29"
+    title: "voice-compass .claude/settings.json"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+「ここを直して」とだけ頼むと、Claude が対象や変更後の姿を推測で埋めたまま編集を始めることがある。プロンプトで「確認してから」と頼んでも守られる保証はないので、`clarify-fix-request` は編集ツールの呼び出し自体を拒否する。
+
+## どうやっているか
+
+プロンプトが届いた時点で修正依頼かどうかを正規表現で判定し、文面を `pending` に入れる。`pending` がある間、`Edit` や `Write` と、`sed -i`・リダイレクト・`git apply` などファイルを書き換える Bash を拒否する。[^register][^policy]
+
+```ts
+// register.ts の抜粋
+on('tool.call', async ($, e, next) => {
+  if (pending === undefined) return next(e)
+  const input = e as unknown as { tool: string; command?: unknown; agentId?: string }
+  const writes = EDIT_TOOL.test(input.tool) || (input.tool === 'Bash' && isBashWrite(input.command))
+  return writes ? { deny: denyText(input.agentId !== undefined) } : next(e)
+}).catch(($, e, next) => next(e))
+```
+
+解禁の方法は 2 つある。AskUserQuestion で利用者の回答を得るか、`confirm_fix_request` ツールに対象・今の状態・直した後の状態を書くかである。後者は、`quote` が直近の依頼文に実在し、`unclear` が空のときだけ通る。引用を照合するので、依頼文にない根拠を作文しても解禁されない。[^policy]
+
+判定用の正規表現はあえて広い。誤検知しても確認ツールを 1 回呼べば先へ進めるため、とコメントに理由がある。逆に Bash の書き込み判定では、ヒアドキュメントの本文と引用符の中身を先に消し、文字列の中の `>` で誤って止めないようにしている。[^policy]
+
+## 使っているリポジトリ
+
+`utakata-cc-mod` で配布し、`voice-compass` がプロジェクト設定の `enabledPlugins` で有効にしている。[^settings]
+
+## 注意点
+
+- 各フックは例外時に `next(e)` へ流す。フックが壊れても作業は止まらないが、確認も働かなくなる
+- Bash の書き込みは文字列から推定している。スクリプトを実行して書き換える操作は検出できない
+
+[^register]: utakata-cc-mod clarify-fix-request/hooks/register.ts
+[^policy]: utakata-cc-mod clarify-fix-request/hooks/policy.ts
+[^settings]: voice-compass .claude/settings.json

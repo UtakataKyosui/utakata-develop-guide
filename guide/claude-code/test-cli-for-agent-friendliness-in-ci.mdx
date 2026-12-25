@@ -1,0 +1,64 @@
+---
+type: Playbook
+title: "CLI がエージェントから使いやすいかを CI で検査する"
+description: "終了コードの使い分け、非対話での完了、JSON 出力などを、実際に CLI を起動するシェルスクリプトで確かめる。"
+tags: ["cli", "github-actions", "ai-agents", "shell"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/is-agent-friendly-ci/blob/6750eb4cb5b993d332e15803428bda3cc6be5b28/README.md#L7-L18"
+    title: "is-agent-friendly-ci README.md"
+  - id: "exit"
+    resource: "https://github.com/UtakataKyosui/is-agent-friendly-ci/blob/6750eb4cb5b993d332e15803428bda3cc6be5b28/scripts/checks/02_semantic_exit_codes.sh"
+    title: "is-agent-friendly-ci 02_semantic_exit_codes.sh"
+  - id: "tty"
+    resource: "https://github.com/UtakataKyosui/is-agent-friendly-ci/blob/6750eb4cb5b993d332e15803428bda3cc6be5b28/scripts/checks/03_non_interactive_mode.sh"
+    title: "is-agent-friendly-ci 03_non_interactive_mode.sh"
+  - id: "run"
+    resource: "https://github.com/UtakataKyosui/is-agent-friendly-ci/blob/6750eb4cb5b993d332e15803428bda3cc6be5b28/scripts/run_all_checks.sh"
+    title: "is-agent-friendly-ci run_all_checks.sh"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+エージェントは CLI の終了コードと標準出力で次の行動を決める。確認プロンプトで止まる CLI や、何が起きても 1 を返す CLI は、エージェントから使うと待ち続けたり、直し方を誤ったりする。
+
+## どうやっているか
+
+`is-agent-friendly-ci` は GitHub Actions の action で、8 項目を調べる。必須は JSON 出力、終了コード、非対話、名詞と動詞の語順の 4 つ、推奨はスキーマの自己記述、次の手を示すエラー、`--dry-run`、出力形式の指定の 4 つである。[^readme]
+
+実装の言語を問わないように、CLI を起動して外から見える結果だけを見る。
+
+```bash
+# 02_semantic_exit_codes.sh の抜粋
+${CLI_CMD} ${RESOURCE} ${GET_VERB} ${NONEXISTENT_ID} > /dev/null 2>&1; code=$?
+check_exit_code "Not found exits with 3" 3 "${code}"
+```
+
+成功は 0、引数の誤りは 2、見つからないときは 3 を求める。エージェントは「引数を直す」と「別の ID を探す」を終了コードで選べる。[^exit]
+
+非対話の検査では、標準入力を `/dev/null` にして 10 秒の制限で一覧コマンドを動かす。124（timeout の終了コード）なら入力待ちとみなす。出力に `Password:` や `[y/n]` があっても失敗にするが、正しい JSON ならデータの中の語とみなして調べない。[^tty]
+
+```yaml
+- uses: UtakataKyosui/is-agent-friendly-ci@v1.0.0
+  with:
+    cli-command: './bin/mycli'
+    resource: 'task'
+```
+
+落とす基準は `severity` で選ぶ。既定の `required` は必須の 4 項目だけで判定するので、既存の CLI にも段階的に入れられる。[^run]
+
+## 使っているリポジトリ
+
+`is-agent-friendly-ci`。調べた公開リポジトリの中に、この action を呼んでいるワークフローは見つからなかった。
+
+## 注意点
+
+- 環境変数の文字列を単語に分けて起動するため、空白を含むパスや引数は渡せない
+- `timeout` コマンドがない環境では時間制限なしで動く。入力待ちの CLI だと CI が止まる[^tty]
+- 終了コードの 2 と 3 はこの action の決まりで、CLI 全般の標準ではない
+
+[^readme]: is-agent-friendly-ci README.md
+[^exit]: is-agent-friendly-ci 02_semantic_exit_codes.sh
+[^tty]: is-agent-friendly-ci 03_non_interactive_mode.sh
+[^run]: is-agent-friendly-ci run_all_checks.sh

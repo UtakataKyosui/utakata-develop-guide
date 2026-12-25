@@ -1,0 +1,50 @@
+---
+type: Playbook
+title: "外部の内容を読んだあとだけ、危険な操作の許可を厳しくする"
+description: "Web や MCP から内容を取り込んだら印を付け、以後の設定変更や外部送信を要確認か拒否に切り替える。"
+tags: ["claude-code", "mods", "security", "prompt-injection"]
+sources:
+  - id: "register"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/trust-boundary/hooks/register.ts#L10-L65"
+    title: "utakata-cc-mod trust-boundary/hooks/register.ts"
+  - id: "settings"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.claude/settings.json#L10-L24"
+    title: "roadmap-creator .claude/settings.json"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+エージェントが読んだ Web ページや Notion のページに、命令文が紛れていることがある。すべての操作を常に確認にすると作業が進まない。`trust-boundary` は、外部の内容を取り込んだセッションだけ警戒を上げる。
+
+## どうやっているか
+
+外部の内容を返すツールが呼ばれたら `tainted` を立て、結果に出所の注記を足す。そのあと `tool.check` で許可の判断を上書きする。[^register]
+
+```ts
+// register.ts の抜粋
+on('tool.check', async (_$, e, next) => {
+  const verdict = await next(e)
+  if (cfg.guardMode === 'off' || !tainted || verdict.decision === 'deny') return verdict
+  const risk = failSafe(cfg, () => riskOf(e.tool, e.input), '検査に失敗した操作')
+  return risk === undefined ? verdict : { ...verdict, decision: cfg.guardMode, reason: blockedText(risk, cfg) }
+})
+```
+
+本体が拒否した操作はそのまま拒否にし、許可へ緩める方向には変えない。検査の処理が例外を投げたときも「検査に失敗した操作」として扱う。
+
+持ち出しは別に見る。Web 取得の URL や MCP の書き込み系ツールの引数に秘密らしい文字列があれば、`tainted` に関係なく拒否する。プラグイン自身の通信（`http.fetch`）と `process.run` も同じように検査する。[^register]
+
+印は `/trust-boundary clear` で利用者が外せる。
+
+## 使っているリポジトリ
+
+`utakata-cc-mod` で実装し、`roadmap-creator` が有効にしている。[^settings]
+
+## 注意点
+
+- `tainted` はモジュール内の変数で、保存していない。新しいセッションでは外れた状態から始まる
+- 命令文の検出はしていない。取り込んだ事実だけを見て、その後の操作を絞る
+
+[^register]: utakata-cc-mod trust-boundary/hooks/register.ts
+[^settings]: roadmap-creator .claude/settings.json

@@ -1,0 +1,62 @@
+---
+type: Playbook
+title: "LLM のレビューを JSON で受け取り、検証に通ったものだけ PR に投稿する"
+description: "レビューの出力を構造化し、修正案のないコメントや少なすぎる指摘を CLI が拒否してから GitHub に投稿する。"
+tags: ["claude-code", "code-review", "gh-extension", "go"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/gh-code-review/blob/f75aa22b2c21f0ee9501dea06e596f9de0847943/README.md#L1-L24"
+    title: "gh-code-review README.md"
+  - id: "val"
+    resource: "https://github.com/UtakataKyosui/gh-code-review/blob/f75aa22b2c21f0ee9501dea06e596f9de0847943/internal/validator/validator.go#L26-L102"
+    title: "gh-code-review internal/validator/validator.go"
+  - id: "th"
+    resource: "https://github.com/UtakataKyosui/gh-code-review/blob/f75aa22b2c21f0ee9501dea06e596f9de0847943/internal/threshold/threshold.go"
+    title: "gh-code-review internal/threshold/threshold.go"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+Claude にレビューを頼むと、`suggestion` ブロックのない総評を 1 件だけ投稿して終わることがある。`gh-code-review` は、Claude と GitHub の間に検証を挟む。[^readme]
+
+## どうやっているか
+
+投稿を Claude に任せず、Claude には JSON だけを作らせる。
+
+```bash
+gh code-review prompt 123 | claude --print > review.json
+gh code-review validate -f review.json --pr 123
+gh code-review post 123 -f review.json
+```
+
+検証では、コメントごとに修正案か、省いた理由のどちらかを求める。[^val]
+
+```go
+// validator.go の抜粋
+if c.SkipSuggestion {
+	skipCount++
+	if strings.TrimSpace(c.Reason) == "" {
+		res.Errors = append(res.Errors, fmt.Sprintf(
+			"[4] comment #%d: skip_suggestion is true but reason is empty", idx,
+		))
+	}
+} else if !hasSuggestion {
+```
+
+設計の議論など、修正案を書けない指摘のために `skip_suggestion` という逃げ道を残している。ただし半分を超えると警告になり、`--strict` ではエラーになる。
+
+最低件数は変更ファイル数で変わる。4 件以下なら 1、20 件以下なら 3、それより多ければ 5 である。[^th]
+
+## 使っているリポジトリ
+
+`gh-code-review`（アーカイブ済み）。
+
+## 注意点
+
+- 最低件数を決めると、問題のない PR でも指摘をひねり出させるおそれがある。`--min-comments` で上書きできる（前半は推測）
+- 検証するのは形と件数だけで、指摘が正しいかは見ていない
+
+[^readme]: gh-code-review README.md
+[^val]: gh-code-review internal/validator/validator.go
+[^th]: gh-code-review internal/threshold/threshold.go

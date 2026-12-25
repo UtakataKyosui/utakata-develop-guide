@@ -1,0 +1,52 @@
+---
+type: Playbook
+title: "SubAgent のモデル選びは LLM に提案させ、リスク判定はローカルの規則で決める"
+description: "小さな決定モデルに model と effort を提案させ、認証・決済・削除などの高リスクな依頼は正規表現の規則で effort を引き上げる。"
+tags: ["claude-code", "mods", "subagent", "local-llm"]
+sources:
+  - id: "shared"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/shared/system-one/index.ts#L26-L68"
+    title: "utakata-cc-mod shared/system-one/index.ts"
+  - id: "router"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/subagent-router/hooks/register.ts#L17-L36"
+    title: "utakata-cc-mod subagent-router/hooks/register.ts"
+  - id: "sync"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/scripts/sync-system-one.ts"
+    title: "utakata-cc-mod scripts/sync-system-one.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+SubAgent を全部同じモデルで動かすと、軽い調査に費用がかかりすぎるか、難しい実装で力が足りない。依頼文から選ばせたいが、判断するモデルが「本番 DB の移行」を軽作業と見誤ると困る。
+
+## どうやっているか
+
+`agent.spawn` のフックで依頼文をローカルの ollama に渡し、model と effort の提案を受け取る。呼び出し側が model を明示しているときと fork のときは何もしない。effort は起動時に決めた値を覚えておき、`turn.step` で差し込む。[^router]
+
+提案の扱いは共通モジュールの `advisory` が決める。リスクは提案に含めず、依頼文への正規表現だけで判定する。[^shared]
+
+```ts
+// shared/system-one/index.ts の抜粋
+// A provider can suggest a route. Risk and extra checks come from local rules only.
+effort: high && (!suggestion || efforts.indexOf(suggestion.effort) < efforts.indexOf('high'))
+  ? 'high' : suggestion?.effort ?? 'medium',
+additionalValidators: high ? ['review', 'integration'] : [],
+```
+
+高リスクなら effort の下限が `high` になり、レビューと統合テストの追加を勧める。モデルの応答が得られなくても、この規則は働く。
+
+判断元は環境変数 `UTAKATA_ROUTER` で 1 つだけ選ぶ。既定の ollama は localhost の URL に限り、Workers AI や Gemini へ依頼文を送るには `UTAKATA_EGRESS` の指定も要る。依頼文にトークンらしい文字列があれば送らない。[^shared]
+
+## 使っているリポジトリ
+
+`utakata-cc-mod` の `subagent-router`、`agent-router`、`workers-ai-decision`、`gemini-decision` が同じモジュールを使う。プラグインは単体で配られるため、正本を `shared/` に置いて各プラグインへ複製し、CI の `--check` でずれを落としている。[^sync]
+
+## 注意点
+
+- 追加検証は toast で勧めるだけで、自動では走らない
+- 正規表現は語の有無しか見ない。「削除ボタンの色を変える」も高リスクになる
+
+[^shared]: utakata-cc-mod shared/system-one/index.ts
+[^router]: utakata-cc-mod subagent-router/hooks/register.ts
+[^sync]: utakata-cc-mod scripts/sync-system-one.ts

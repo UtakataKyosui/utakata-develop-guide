@@ -1,0 +1,76 @@
+---
+type: Playbook
+title: "AEL の設計契約を編集時・コミット時・CI の 3 か所で検査する"
+description: "コンポーネントの担当ファイルと禁止する依存を .ael/ に書き、Claude Code の hook、pre-commit、CI で同じ仕様を検査する。"
+tags: ["ael", "claude-code", "hooks", "ci", "architecture"]
+sources:
+  - id: "vc"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/.ael/system.k#L47-L56"
+    title: "voice-compass .ael/system.k"
+  - id: "button"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/.ael/react-components/Button.k"
+    title: "Utakata-UI .ael/react-components/Button.k"
+  - id: "hooks"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/.claude/settings.json"
+    title: "Utakata-UI .claude/settings.json"
+  - id: "pre"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/.vite-hooks/pre-commit"
+    title: "Utakata-UI .vite-hooks/pre-commit"
+  - id: "ci"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/.github/CI.md#L581-L601"
+    title: "Utakata-UI .github/CI.md"
+  - id: "vcci"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/.github/workflows/ci.yml#L372-L388"
+    title: "voice-compass ci.yml の ael ジョブ"
+  - id: "xq"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/AGENTS.md#L39-L41"
+    title: "xqiuc-misky AGENTS.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+「UI から Rust の実装を直接参照しない」のような決まりは、文書に書くだけだとエージェントの編集で破られても気づきにくい。AEL（Agentic Engineering Language）で決まりをファイルの所有関係に結び付け、機械的に検査する。
+
+## どうやっているか
+
+仕様は `.ael/` に KCL で書く。`voice-compass` は、画面のコンポーネントからデスクトップ側への依存を理由つきで禁じている。[^vc]
+
+```text
+# .ael/system.k の抜粋
+forbids = [ael.Forbid(ref.component("desktop_shell")) {
+    reason = "UI から Rust 実装や DSP/SDK を直接参照しない（Epic #7 のレビュー観点）。境界は tauri_commands の IPC だけにする。"
+}]
+```
+
+`Utakata-UI` は部品ごとに `.k` ファイルを分け、`impl.Bind` で担当するソースを 1 つずつ結び付けている。[^button]
+
+検査する場所は 3 つある。
+
+| 場所 | 動き |
+| :---- | :---- |
+| Claude Code の hook | `ael hook claude-code` を SessionStart、PostToolUse（Edit/Write/MultiEdit）、Stop で呼ぶ[^hooks] |
+| pre-commit | ステージした内容を一時ディレクトリに展開して検査する。ael がなければ知らせて飛ばす[^pre] |
+| CI | `ael check --strict` を必ず実行する[^ci][^vcci] |
+
+手元に ael がない人や、hook を通らない編集があっても、CI で止まる。
+
+仕様の変更そのものは人が認める運用にしている。pre-commit は `.ael/` の変更を含むコミットで確認を求め、対話できない環境では止まる。`xqiuc-misky` の AGENTS.md は、仕様変更の承認と `ael pin` を利用者に残すよう指示している。[^pre][^xq]
+
+## 使っているリポジトリ
+
+`.ael/` があるのは `Utakata-UI`、`voice-compass`、`roadmap-creator`、`xqiuc-misky`。3 か所すべてで検査しているのは `Utakata-UI`。
+
+## 注意点
+
+- 生成物、設定ファイル、外部から入れた Skill は `kcl.mod` の `ignore` に入れる。入れないと担当のないファイルとして扱われる（この結果は推測）
+- CI では CLI の版を固定する。`Utakata-UI` は SHA-256 も照合している[^ci]
+- Code Owner の承認を必須にするには、`CODEOWNERS` のほかにリポジトリの ruleset の設定が要る[^ci]
+
+[^vc]: voice-compass .ael/system.k
+[^button]: Utakata-UI .ael/react-components/Button.k
+[^hooks]: Utakata-UI .claude/settings.json
+[^pre]: Utakata-UI .vite-hooks/pre-commit
+[^ci]: Utakata-UI .github/CI.md
+[^vcci]: voice-compass ci.yml の ael ジョブ
+[^xq]: xqiuc-misky AGENTS.md

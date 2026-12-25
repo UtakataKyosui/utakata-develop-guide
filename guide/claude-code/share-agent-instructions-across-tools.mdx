@@ -1,0 +1,67 @@
+---
+type: Reference
+title: "AGENTS.md と .agents/skills を正本にして複数のエージェントで共有する"
+description: "指示は AGENTS.md、Skill は .agents/skills に置き、Claude Code からは import とシンボリックリンクで読ませる。"
+tags: ["claude-code", "codex", "agents-md", "agent-skills"]
+sources:
+  - id: "lp"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/CLAUDE.md"
+    title: "LifePipe CLAUDE.md"
+  - id: "ax"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/CLAUDE.md"
+    title: "axvern CLAUDE.md"
+  - id: "sym"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/CLAUDE.md"
+    title: "symbolinker CLAUDE.md"
+  - id: "ui"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/AGENTS.md#L120-L124"
+    title: "Utakata-UI AGENTS.md の Skills"
+  - id: "fmt"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/.agent-hooks/format-go.py#L11-L49"
+    title: "LifePipe .agent-hooks/format-go.py"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+Codex は `AGENTS.md` を、Claude Code は `CLAUDE.md` を読む。同じ内容を 2 つ持つと、片方だけ直してずれる。
+
+## どうやっているか
+
+指示の正本は `AGENTS.md` に置く。`CLAUDE.md` の作り方は 2 通りある。
+
+| 方法 | 向いている場合 | 使っているリポジトリ |
+| :---- | :---- | :---- |
+| `@AGENTS.md` と書いて取り込む | Claude Code だけに伝えたいことがある | `LifePipe`、`axvern`、`Utakata-UI`、`xqiuc-misky`、`hypersig-learn`、`rust-code-best-ci` ほか |
+| `AGENTS.md` へのシンボリックリンクにする | 中身が完全に同じでよい | `symbolinker`、`ikebo-meter`、`vite-plus-my-template` |
+
+取り込み方式では、続けて Claude Code 向けの補足を書ける。`LifePipe` は hook の場所と働きを足している。[^lp][^ax][^sym]
+
+```md
+@AGENTS.md
+
+Claude Code project hooks are configured in `.claude/settings.json`. They only format edited Go files; see `docs/agent-setup.md` for behavior and opt-out instructions.
+```
+
+Skill は `.agents/skills/` に実体を置き、`.claude/skills/` から 1 つずつリンクする。`Utakata-UI` は自作の Skill を `skills/` に置き、両方のエージェントから見えるようにしている。[^ui]
+
+```text
+.claude/skills/ael-code -> ../../.agents/skills/ael-code
+```
+
+hook のスクリプトも共有できる。`LifePipe` の整形スクリプトは `.agent-hooks/` にあり、`file_path` だけでなく、パッチ形式の入力（`*** Update File:` の行）からも編集したファイルを取り出す。[^fmt]
+
+## 使っているリポジトリ
+
+表のほか、`.claude/skills` のリンクは `voice-compass`、`roadmap-creator`、`gh-issue-yaml`、`axvern` など 10 以上のリポジトリにある。
+
+## 注意点
+
+- シンボリックリンクは Windows の設定によってはただのテキストファイルとして取り出される。取り込み方式ならこの問題はない（一般的な Git の挙動で、これらのリポジトリでは未確認）
+- `axvern` は、下位のディレクトリにも `AGENTS.md` があるため、編集前にそこも確認するよう `CLAUDE.md` に書いている[^ax]
+
+[^lp]: LifePipe CLAUDE.md
+[^ax]: axvern CLAUDE.md
+[^sym]: symbolinker CLAUDE.md
+[^ui]: Utakata-UI AGENTS.md の Skills
+[^fmt]: LifePipe .agent-hooks/format-go.py
