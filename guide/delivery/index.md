@@ -33,6 +33,7 @@
 * [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く]((advanced)/(checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
 * [Dylint で Rust のプロジェクト独自の決まりを検査する]((advanced)/(checks)/custom-rust-lints-with-dylint.mdx) - Clippy では足りない禁止 API や層の依存などを独自 lint にし、nightly とライブラリを固定して、違反を CI で検出する。
 * [撮影と画像差分を分け、reg-cli で見た目の回帰を検査する]((advanced)/(checks)/visual-regression-with-reg-cli.mdx) - Playwright などで撮った現在の画像と承認済みの基準画像を比較し、HTML・JSON・JUnit に差分を残して、意図しない画面の変化を CI で止める。
+* [Web サステナビリティを性能予算と品質ゲートで検証する]((advanced)/(checks)/sustainability-quality-gates.mdx) - 転送量・Core Web Vitals・操作性・排出量推計を分け、同じ条件の計測と継続改善を CI と Agent の検証に組み込む。
 * [clever-wasm の例で、Wasm 実行基盤を証明・仕様テスト・差分検査で確かめる]((advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) - CleverLang 製の validator、fuel 付き VM、JIT、AOT-to-C を例に、形式証明の対象と未検証部分を区別し、同じ Wasm を複数の実行方式で照合する。
 * [Code Proof と Lean 4 で、実コードの反例探索と証明を分けて進める]((advanced)/(checks)/verify-code-with-code-proof.mdx) - breeze・flight・cert の検証レーンを使い分け、仕様・前提・反例の再現・証明の信頼境界を開発と CI に取り込む。
 

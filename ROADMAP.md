@@ -19,7 +19,7 @@
 | :---- | :---- | :---- |
 | 0 | 環境構築の入口とサイトの情報設計 | 全コースへの導線、既存の分類・URL・出典、ビルドとリンク検査を維持 |
 | 1 | 共通 bootstrap とテンプレート | 最小 AGENTS.md、toolchain、README、Dev Container の例。クリーン環境でローカルと CI の verify が実行できる |
-| 2 | TypeScript Web の縦断サンプル | Vite/React、型と入力、API、状態、UI Research、アクセシビリティ、Vitest、Playwright、VRT。1つの機能を作り、ブラウザで成功・失敗を確認 |
+| 2 | TypeScript Web の縦断サンプル | Vite/React、型と入力、API、状態、UI Research、WSG/Sustainable Web Design、アクセシビリティ、性能予算、Vitest、Playwright、VRT。1つの機能を作り、ブラウザで成功・失敗を確認 |
 | 3 | Web から Tauri への移行 | 第2段階の画面を再利用し、端末 adapter、IPC、capabilities、Rust core を実装。対応 OS で配布物を起動できる |
 | 4 | Go バックエンド | net/http または選定済みフレームワーク、OpenAPI、DB、migration、transaction、httptest、race、fuzz、ログ、配備。Web と接続し失敗を含む E2E を確認 |
 | 5 | Rust バックエンド | Axum/Tokio または Loco、DB、migration、API 契約、エラー、clippy、unit/integration、必要に応じて Dylint・fuzz。第2段階と同じ契約で Go を置き換え可能なことを確認 |

@@ -1,6 +1,9 @@
 # 変更履歴
 
 ## 2026-12-26
+* **Creation**: [Web Sustainability Guidelines を UI/UX の設計に取り入れる](web-app/(basics)/(ui)/sustainable-ui-ux-design.mdx) を追加した。
+* **Creation**: [Web サステナビリティを性能予算と品質ゲートで検証する](delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) を追加した。
+* **Update**: TypeScript Web の環境構築コースと専門ツール選定に Web サステナビリティを組み込んだ。
 * **Creation**: [AI Agent と開発するための環境の全体像](development-environment/agent-ready-environment-layout.mdx) を追加した。
 * **Creation**: [共通環境を固定し、Agent が自分で動作確認できるようにする](development-environment/(basics)/bootstrap-reproducible-environment.mdx) を追加した。
 * **Creation**: [Agent の指示・Skill・MCP・hook・検証を役割で設定する](development-environment/(basics)/configure-agent-harness.mdx) を追加した。

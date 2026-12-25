@@ -46,6 +46,7 @@ generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
 | 構造・仕様 | AGENTS.md、OpenSpec、AEL | 要件、依存の制約と契約 | 仕様は人間が確認 |
 | 静的検査 | [Dylint](../../delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx) | Rust 独自 lint | 処理系の互換性・版を確認 [^dylint] |
 | UI回帰 | [reg-cli](../../delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx) | 期待画像、実際の画像、差分 | 撮影は別ツールで行う [^vrt] |
+| UI/UX と環境負荷 | [WSG・Sustainable Web Design](../../web-app/(basics)/(ui)/sustainable-ui-ux-design.mdx) / [性能予算](../../delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) | 操作性・転送量・Core Web Vitals・排出量推計 | 実測と推計、人の評価と自動検査を区別 |
 | 状態遷移 | [tla-ts](../../web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx) | モデルの反例、不変条件 | 対象実装とは別。ライセンスの追加条件を確認 [^tla] |
 | 実コード検証 | [Code Proof](../../delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx) | Lean の反例、定理、前提と範囲 | cert は C 専用。モデルと実コードを区別 [^proof] |
 | Wasm 実行基盤 | [clever-wasm](../../delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) | 仕様テスト、命令の意味、実行差分 | 未対応機能と証明対象を区別 [^clever] |
