@@ -1,6 +1,7 @@
 # 変更履歴
 
 ## 2026-12-25
+* **Creation**: [Stitch で Gemini に画面のたたき台を作らせる](web-app/rough-design-with-stitch.mdx) を追加した。
 * **Creation**: [OpenSpec と AEL を Claude Code と併用して、要件と仕様を洗い出す](harness/requirements-with-openspec-and-ael.mdx) を追加した。
 * **Update**: 技術の分野ごとの分類を、ハーネス、Web アプリ、モノレポなど作るものごとの分類に組み替えた。既存の記事 72 件を分類し直し、技術名の旧ディレクトリは廃止した。
 * **Creation**: [やりたいこと 1 つに Agent を 1 つ割り当てる](harness/one-agent-per-goal.mdx) を追加した。
