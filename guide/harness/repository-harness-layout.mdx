@@ -1,0 +1,115 @@
+---
+type: Architecture
+title: "リポジトリに置くハーネスの構成"
+description: "指示、Skill、Mod、設計契約、検証コマンドを別々の場所に置き、エージェントに読ませるものと機械に止めさせるものを分ける。roadmap-creator の構成を例にする。"
+tags: ["claude-code", "harness", "ael", "agent-skills"]
+sources:
+  - id: "mods"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/docs/claude-mods.md"
+    title: "roadmap-creator Claude Code の Mod"
+  - id: "settings"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.claude/settings.json"
+    title: "roadmap-creator .claude/settings.json"
+  - id: "skills"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/docs/agent-skills.md"
+    title: "roadmap-creator Agent Skills"
+  - id: "agentic"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/docs/agentic-engineering.md"
+    title: "roadmap-creator Agentic Engineering のツール"
+  - id: "ael"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.ael/system.k"
+    title: "roadmap-creator .ael/system.k"
+  - id: "scripts"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/package.json#L6-L31"
+    title: "roadmap-creator package.json の scripts"
+  - id: "gate"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/AGENTS.md"
+    title: "voice-compass AGENTS.md（完了前の検証）"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+エージェントに守らせたいことを 1 つの指示ファイルに全部書くと、長くなって読み落とされる。roadmap-creator では、役割ごとに置き場所を分けている。
+
+```text
+roadmap-creator/
+├── AGENTS.md              # 常に読ませる指示。短く保つ
+├── .agents/skills/        # 作業ごとの手順書（正本）
+├── .claude/
+│   ├── settings.json      # 使う Mod の宣言
+│   └── skills/            # .agents/skills へのリンク
+├── .ael/system.k          # パッケージの境界（機械が検査する）
+├── openspec/              # 変更の提案と仕様
+├── docs/                  # Mod や Skill の選定理由と注意点
+└── package.json           # verify に全検証を集める
+```
+
+| 層 | 置くもの | 破ったときに起きること |
+| :---- | :---- | :---- |
+| 指示 | `AGENTS.md` | 何も起きない。読まれることに頼る |
+| 手順 | Skill | 何も起きない。必要な作業のときだけ読まれる |
+| 介入 | Mod（hook） | 操作が拒否されるか、確認に回る |
+| 契約 | `.ael/`、lint | 検査が失敗する |
+| 検証 | `vp run verify`、CI | 完了や配備が止まる |
+
+上の 2 つは破られうる前提で書き、守られないと困ることは下の 3 つへ移す。
+
+```mermaid
+flowchart TB
+  user["依頼"] --> agent["エージェント"]
+  inst["AGENTS.md と Skill"] -->|"読ませる"| agent
+  agent -->|"操作"| mod["Mod の hook"]
+  mod -->|"拒否、確認"| agent
+  mod --> code["コードの変更"]
+  code --> check["AEL、lint、テスト"]
+  check -->|"失敗を返す"| agent
+  check --> ci["同じ検証を CI で"]
+```
+
+## 指示と Skill
+
+Skill の正本は `.agents/skills/` に置き、Claude Code には相対シンボリックリンクで見せる。外から持ってきた Skill は、そのままコミットしたもの、ツールが生成したもの、パッケージに同梱されたものを区別し、出所と版を表にしている。[^skills]
+
+外部の Skill は一般向けに書かれているので、リポジトリの決まりと食い違うことがある。その場合は `AGENTS.md`、lint 設定、`docs/` を優先すると明記してある。書いておかないと、使っていない ESLint を Skill の助言どおりに入れてしまう。[^skills]
+
+→ [AGENTS.md と .agents/skills を正本にして共有する](share-agent-instructions-across-tools.mdx)
+
+## 介入する Mod
+
+どの Mod を使うかは `.claude/settings.json` の `enabledPlugins` に書く。[^settings] リポジトリに入っているので、別の端末で開いても同じ組み合わせになる。13 個を有効にし、役割は次のように分かれている。[^mods]
+
+- 依頼を分けて任せる: goal-orchestrator、execution-budget、workspace-isolation、stack-pr
+- 状態を残す: task-checkpoint、auto-compact
+- 結果を確かめる: verification-gate、change-review
+- 危険な操作を止める: trust-boundary、approval-guard
+- 調べものを助ける: code-finder、source-citation
+- 不足を診断する: harness-profile
+
+Mod は手元で実行されるコードで、この構成ではバージョンを固定していない。更新内容は使う側が確認する。[^mods]
+
+## 設計の契約
+
+`.ael/system.k` に書いてあるのは、`api-contract`、`domain`、`ui`、アプリの依存の向きだけである。[^ael] 振る舞いまで書こうとせず、機械で照合できる範囲に絞っている。同じ方針は lint にもあり、パッケージ名での import は lint、相対パスでの逆向きの import は `ael check` が見つける。[^agentic]
+
+→ [AEL の設計契約を 3 か所で検査する](ael-contracts-in-three-gates.mdx)、[パッケージの依存の向きを lint で固定する](../monorepo/package-boundary-lint.mdx)
+
+## 検証の入口は 1 つにする
+
+整形、型、境界、API 契約、マイグレーション、テスト、ビルドを `verify` にまとめ、配備コマンドも先にこれを実行する。[^scripts] エージェントには「`vp run verify` が通ること」とだけ伝えればよく、CI も同じコマンドを使える。
+
+voice-compass では、検証コマンドの一覧を JSON で `AGENTS.md` に載せ、verification-gate に登録させている。Rust を変えていなければ `rust-` の条件を省いてよい、という規則も一緒に書いてある。[^gate]
+
+## 小さく始めるとき
+
+最初から全部は要らない。検証の入口を 1 つ作り、`AGENTS.md` にそのコマンドを書くところから始める。同じ失敗が 2 度起きたら、それを止める Mod か契約を足す。harness-profile の `minimal` は、出典の確認、検証、状態の保存の 3 つだけである。
+
+Mod どうしの分け方と組み合わせは[自作 Mod 集の構成](mod-collection-layout.mdx)に書いた。
+
+[^mods]: roadmap-creator Claude Code の Mod
+[^settings]: roadmap-creator .claude/settings.json
+[^skills]: roadmap-creator Agent Skills
+[^agentic]: roadmap-creator Agentic Engineering のツール
+[^ael]: roadmap-creator .ael/system.k
+[^scripts]: roadmap-creator package.json の scripts
+[^gate]: voice-compass AGENTS.md（完了前の検証）

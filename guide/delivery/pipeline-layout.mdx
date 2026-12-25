@@ -1,0 +1,104 @@
+---
+type: Architecture
+title: "検証から配備までのパイプラインの構成"
+description: "検証コマンドを 1 つにまとめて手元・PR・配備で使い回し、必須チェックを 1 つに集約して、承認したコミットだけを配備する。roadmap-creator と zenn-book-studio を例にする。"
+tags: ["github-actions", "ci", "deploy"]
+sources:
+  - id: "scripts"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/package.json#L6-L31"
+    title: "roadmap-creator package.json の scripts"
+  - id: "quality"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.github/workflows/api-contract.yml"
+    title: "roadmap-creator Quality ワークフロー"
+  - id: "deploy"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.github/workflows/deploy.yml"
+    title: "roadmap-creator 配備ワークフロー"
+  - id: "preview"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.github/workflows/preview.yml"
+    title: "roadmap-creator プレビューのワークフロー"
+  - id: "docs"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/docs/deployment.md"
+    title: "roadmap-creator 配備と CI/CD"
+  - id: "zci"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml"
+    title: "zenn-book-studio CI"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+```text
+.github/workflows/
+├── 検証          # PR と main で動く。配備からも呼べる
+├── プレビュー    # PR ごとの検証用の環境
+├── 配備          # 承認した main のコミットを出す
+└── 公開          # npm などへの配布（配るものがあるとき）
+package.json の verify   # 検証の中身。手元と CI で共有する
+```
+
+```mermaid
+flowchart TB
+  local["手元"] --> verify["verify"]
+  pr["PR"] --> quality["検証のワークフロー"]
+  quality --> verify
+  quality --> gate["必須チェック"]
+  gate --> merge["main へマージ"]
+  merge --> approve["人の承認"]
+  approve --> deploy["配備のワークフロー"]
+  deploy -->|"呼び出す"| quality
+  deploy --> health["配備後の確認"]
+```
+
+## 検証の中身はリポジトリのコマンドに置く
+
+roadmap-creator の `verify` は、整形と型、設計の境界、API 契約、生成物、マイグレーション、テスト、ビルドを順に実行する。[^scripts] ワークフローは環境を整えてこれを呼ぶだけなので、CI で落ちた検査を手元で同じコマンドのまま再現できる。
+
+検証のワークフローは `workflow_call` でも呼べる。PR では古い実行を取り消し、配備から呼ばれたときは取り消さない。[^quality] 配備専用の検査を別に書かないので、PR だけ通って配備で落ちるずれが減る。
+
+## 規模が大きくなったら分ける
+
+検査が長くなったら、zenn-book-studio のように並列のジョブに分ける。
+
+1. `changes` が、変わったファイルから必要な検査を選ぶ
+2. 単体テスト、Worker、画面、パッケージの検査を並べて動かす
+3. 最後の `CI` が全部の結果を見て、1 つの合否にする
+
+必須チェックに登録するのは最後の 1 つだけでよい。`changes` は差分を取れないときや知らないファイルのときに全検査へ倒し、`CI` は選別の失敗も不合格にする。[^zci]
+
+→ [分からない変更を全検査に倒す](fail-closed-change-detection.mdx)、[必須チェックを 1 つに集約する](aggregate-required-check.mdx)、[成功した検査を使い回す](reuse-successful-checks.mdx)
+
+最初から分ける必要はない。ジョブを増やすと、準備の時間がジョブの数だけかかる。1 つのジョブで待てるうちは `verify` だけで済ませる。
+
+## 環境は対象ごとに分ける
+
+roadmap-creator は、手元、PR ごとのプレビュー、本番の 3 種類だけを持つ設計で、ステージングは作らない。プレビューと本番は、Worker も D1 も別にする。[^docs] 同じ DB を使うと、PR のマイグレーションが本番のデータに当たる。
+
+## 配備の条件
+
+本番の配備は手動で始め、次を満たさなければ止まる。[^deploy]
+
+- `main` から実行し、承認の欄に印が付いている
+- 検証のワークフローが成功している
+- 実行の時点でも、それが `main` の最新のコミットである
+- 必要な設定が済んでいる
+
+配備が始まったら途中で取り消さない。マイグレーションの途中で止まると、コードと DB がずれるためである。終わったら動作を確かめ、有効になった版を実行結果に残す。
+
+プレビューの配備では、レビューした SHA を入力させる。[^preview] 承認のあとに push された変更が、確認なしで動くのを防ぐ。
+
+roadmap-creator の設計文書では、実環境の設定が済むまで配備しないとしている。[^docs] この記事は、設定と文書を読んで書いた。配備を実行した結果ではない。
+
+→ [検証したコミットだけを配備する](deploy-verified-commit.mdx)
+
+## 供給網の固定
+
+ワークフローが使う action は、SHA か lock で固定する。ツールの版も、`.node-version` や `flake.nix` に書いておく。
+
+→ [Actions の lockfile を使う](actions-lockfile.mdx)、[Nix flake で道具の版を揃える](nix-flake-pinned-tools.mdx)
+
+[^scripts]: roadmap-creator package.json の scripts
+[^quality]: roadmap-creator Quality ワークフロー
+[^deploy]: roadmap-creator 配備ワークフロー
+[^preview]: roadmap-creator プレビューのワークフロー
+[^docs]: roadmap-creator 配備と CI/CD
+[^zci]: zenn-book-studio CI

@@ -8,6 +8,7 @@ UtakataKyosui が個人開発で使っている構成と、それを支えるテ
 | :---- | :---- |
 | `guide/index.md` | 目次と bundle のメタデータ（`okf_version` など） |
 | `guide/log.md` | 変更履歴 |
+| `guide/<分類>/*-layout.mdx` | 全体の構成。置き場所、依存の向き、選んだ理由を書く |
 | `guide/<分類>/*.mdx` | 部品になる手法。1 ファイルに 1 つ書く |
 | `guide/<分類>/meta.ts` | サイドバーの見出しと並び順 |
 | `blume.config.ts` | Blume の設定。OKF の frontmatter キーを宣言している |

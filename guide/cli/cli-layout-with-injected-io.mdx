@@ -1,0 +1,107 @@
+---
+type: Architecture
+title: "入出力を外から渡す CLI の構成"
+description: "main で端末・API・現在のリポジトリを組み立てて渡し、解釈、設定、判定、適用をパッケージに分ける。gh-pj-synker の構成を例にし、小さな CLI の ryoiki と比べる。"
+tags: ["cli", "go", "gh-extension", "testing"]
+sources:
+  - id: "main"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/main.go"
+    title: "gh-pj-synker main.go"
+  - id: "cli"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/internal/cli/cli.go"
+    title: "gh-pj-synker cli.go"
+  - id: "syncer"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/internal/syncer/syncer.go"
+    title: "gh-pj-synker syncer.go"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/README.md"
+    title: "gh-pj-synker README"
+  - id: "e2e"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/e2e/e2e_test.go#L1-L40"
+    title: "gh-pj-synker e2e_test.go"
+  - id: "ryoiki"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/main.rs"
+    title: "ryoiki main.rs"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+CLI のテストが書きにくくなるのは、引数の解釈の途中で API を呼んだり、端末かどうかを調べたりするからである。gh-pj-synker は、外の世界とのやり取りを `main.go` に集めている。
+
+```text
+gh-pj-synker/
+├── main.go               # 端末、API、現在のリポジトリを組み立てる
+├── internal/
+│   ├── cli/              # 引数、ヘルプ、出力、終了コード
+│   ├── config/           # 設定ファイルの探索と検証
+│   ├── ident/            # 識別子の検証
+│   ├── filter/           # 追加してよいかの判定
+│   ├── syncer/           # 計画と適用
+│   └── ghapi/            # GitHub API
+├── e2e/                  # 偽の API に対してバイナリを動かす
+├── docs/pj-synker.schema.json
+└── examples/
+```
+
+```mermaid
+flowchart TB
+  main["main.go"] -->|"Streams と Deps を渡す"| cli["cli"]
+  cli --> config["config"]
+  cli --> syncer["syncer"]
+  config --> filter["filter"]
+  config --> ident["ident"]
+  syncer --> filter
+  syncer --> ghapi["ghapi"]
+```
+
+`cli` からはほかのパッケージも直接使うが、図では主な流れだけを描いた。
+
+## 外の世界は main で渡す
+
+`main` がするのは、標準入出力と端末の幅を `Streams` に、API クライアントの作り方や現在のリポジトリの調べ方を `Deps` に入れて、`cli.Run` を呼ぶことだけである。戻り値が終了コードになる。[^main]
+
+```go
+// Deps are the side effects the CLI needs, injected so tests never touch the network.
+type Deps struct {
+	NewAPI      func() (API, error)
+	CurrentRepo func() (string, error)
+	Getwd       func() (string, error)
+	Version     string
+}
+```
+
+API は値ではなく「作る関数」で渡している。ヘルプや版の表示では呼ばれないので、ログインしていなくても使える。[^cli]
+
+`os.Exit` を呼ぶのも `main` だけにする。途中で終了すると、テストからは結果を受け取れない。
+
+## 判定と適用を分ける
+
+`filter` は、Issue や PR を追加してよいかを判定するだけで、API を呼ばない。`syncer` が計画を作り、確認のあとに適用する。[^syncer] `--dry-run` は計画までで止めたものなので、別の実装にならない。
+
+→ [計画を見せてから適用する](plan-then-apply.mdx)
+
+設定ファイルは、未知のキーや型の誤りを行と列つきのエラーにする。既定値で続けることはしない。[^readme] 絞り込みの条件を書き間違えたまま動くと、対象外の項目まで追加してしまうためである。
+
+## テストの置き方
+
+- 判定や設定の検証は、各パッケージの単体テストで見る
+- 出力とヘルプは `cli` のテストで、`Streams` に渡したバッファーを比べる
+- `e2e/` では、ビルドしたバイナリを偽の GitHub API に対して動かす[^e2e]
+
+最後の段で、`main.go` の組み立て方の誤りが見つかる。
+
+## 小さい CLI ならどうするか
+
+ryoiki は、`src/commands/` にコマンドごとのファイルを置き、`main.rs` が設定と出力先を渡して振り分ける。外部コマンドの呼び出しは `jj.rs` に、エラーの種類と終了コードは `error.rs` に集めている。[^ryoiki]
+
+パッケージに分けなくても、「外を呼ぶ場所を 1 つにする」「終了コードを決める場所を 1 つにする」の 2 点は同じである。判定の規則が増えて単独で試したくなったら、gh-pj-synker の形に分ける。
+
+→ [失敗を種類と終了コードで返す](structured-errors-and-exit-codes.mdx)、[外部コマンドを安全に呼ぶ](hardened-subprocess.mdx)、[gh 拡張を配布する](gh-extension-release.mdx)
+
+[^main]: gh-pj-synker main.go
+[^cli]: gh-pj-synker cli.go
+[^syncer]: gh-pj-synker syncer.go
+[^readme]: gh-pj-synker README
+[^e2e]: gh-pj-synker e2e_test.go
+[^ryoiki]: ryoiki main.rs

@@ -2,6 +2,10 @@
 
 Tauri の画面と Rust の処理をどう分け、IPC の境界をどう守るか。
 
+## 全体の構成
+
+* [Tauri を薄い殻にするデスクトップアプリの構成](thin-shell-layout.mdx) - 処理を Tauri に依存しない crate に置き、Tauri は command と event の受け渡しだけを持つ。同じ処理を CLI からも使う voice-compass の構成を例にする。
+
 ## 処理の分離
 
 * [ロジックを Tauri に依存しないクレートに分け、コマンドは薄くする](core-crate-without-tauri.mdx) - ドメインの処理を Tauri 非依存のクレートに置き、コマンドは State の取り出しと呼び出しだけにして、ウィンドウなしでテストできるようにする。

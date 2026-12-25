@@ -4,13 +4,18 @@ title: "Utakata Develop Guide"
 description: "UtakataKyosui の個人開発で使っている構成と、それを支えるテクニックを Open Knowledge Format でまとめたガイド。"
 ---
 
-UtakataKyosui が個人開発で使っている構成を、作るものごとにまとめた。1 ページに 1 つの手法を書き、使う場面ごとに並べている。
+UtakataKyosui が個人開発で使っている構成を、作るものごとにまとめた。各分類の先頭にある「全体の構成」で、置き場所、依存の向き、選んだ理由を説明し、その下に部品になる手法を 1 ページずつ並べている。
 
 公開リポジトリのコードを読んで書き、出典には読んだ時点のコミットへのリンクを付けている。非公開のリポジトリと fork は対象にしていない。
 
 ## ハーネスの構成
 
 コーディングエージェントに読ませるもの、止めるもの、確かめるものをどう配置するか。
+
+### 全体の構成
+
+* [リポジトリに置くハーネスの構成](harness/repository-harness-layout.mdx) - 指示、Skill、Mod、設計契約、検証コマンドを別々の場所に置き、エージェントに読ませるものと機械に止めさせるものを分ける。roadmap-creator の構成を例にする。
+* [自作 Mod 集の構成](harness/mod-collection-layout.mdx) - Claude Code の Mod を 1 機能 1 プラグインに分け、共通コードは同梱コピーで配り、組み合わせを統合テストで確かめる。utakata-cc-mod の構成を例にする。
 
 ### 指示と隔離
 
@@ -45,6 +50,11 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 ## Web アプリの構成
 
 画面、API の契約、サーバー、定期処理をどう分けてつなぐか。
+
+### 全体の構成
+
+* [画面と API を 1 つの Worker に載せる構成](web-app/single-worker-app-layout.mdx) - TanStack Start と Void で画面・API・DB を 1 つの Cloudflare Worker にまとめ、OpenAPI を境界にして内側を層に分ける。roadmap-creator の構成を例にする。
+* [Rust のサーバーに React の画面を載せる構成](web-app/rust-server-with-inertia-layout.mdx) - Laravel for Rust と Inertia で、画面用の JSON API を作らずに React へデータを渡し、1 つのコンテナで配る。vercel-container-rust-backend-server の構成を例にする。
 
 ### 画面
 
@@ -84,6 +94,11 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 
 複数のアプリやパッケージを 1 つのリポジトリでどう分け、境界と道具をどう揃えるか。
 
+### 全体の構成
+
+* [モノレポの構成の選び方](monorepo/choose-monorepo-layout.mdx) - 動かすもの、共有するもの、言語の数でモノレポの形を選ぶ。ルートをアプリにする形、apps と packages に分ける形、moon で束ねる形、Cargo workspace を実例で比べる。
+* [npm に公開するパッケージを含むモノレポの構成](monorepo/publishable-packages-layout.mdx) - アプリと公開パッケージを同じリポジトリに置き、依存を一方向にして、固めた tarball を空のプロジェクトで試してから出す。zenn-book-studio の構成を例にする。
+
 ### 境界と生成物
 
 * [パッケージの依存の向きを lint で強制する](monorepo/package-boundary-lint.mdx) - no-restricted-imports をディレクトリごとに切り替え、domain から UI、UI からルーティングやサーバーへの参照を禁止する方法。
@@ -104,6 +119,10 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 
 Tauri の画面と Rust の処理をどう分け、IPC の境界をどう守るか。
 
+### 全体の構成
+
+* [Tauri を薄い殻にするデスクトップアプリの構成](desktop-app/thin-shell-layout.mdx) - 処理を Tauri に依存しない crate に置き、Tauri は command と event の受け渡しだけを持つ。同じ処理を CLI からも使う voice-compass の構成を例にする。
+
 ### 処理の分離
 
 * [ロジックを Tauri に依存しないクレートに分け、コマンドは薄くする](desktop-app/core-crate-without-tauri.mdx) - ドメインの処理を Tauri 非依存のクレートに置き、コマンドは State の取り出しと呼び出しだけにして、ウィンドウなしでテストできるようにする。
@@ -123,6 +142,10 @@ Tauri の画面と Rust の処理をどう分け、IPC の境界をどう守る�
 
 引数、判定、外部の呼び出しをどう分け、どう配るか。
 
+### 全体の構成
+
+* [入出力を外から渡す CLI の構成](cli/cli-layout-with-injected-io.mdx) - main で端末・API・現在のリポジトリを組み立てて渡し、解釈、設定、判定、適用をパッケージに分ける。gh-pj-synker の構成を例にし、小さな CLI の ryoiki と比べる。
+
 ### 処理の組み立て
 
 * [読むだけの計画と、変更する実行を関数で分ける](cli/plan-then-apply.mdx) - 変更の内容を先に計算し、書き込みは最後の 1 段に集めることで、dry-run と本番で同じ判定を使い、途中で失敗しても壊れにくくする。
@@ -141,6 +164,10 @@ Tauri の画面と Rust の処理をどう分け、IPC の境界をどう守る�
 ## CI・配備・運用の構成
 
 検証、配備、公開、自前のサーバーをどうつなぐか。
+
+### 全体の構成
+
+* [検証から配備までのパイプラインの構成](delivery/pipeline-layout.mdx) - 検証コマンドを 1 つにまとめて手元・PR・配備で使い回し、必須チェックを 1 つに集約して、承認したコミットだけを配備する。roadmap-creator と zenn-book-studio を例にする。
 
 ### 検証
 
@@ -168,6 +195,10 @@ Tauri の画面と Rust の処理をどう分け、IPC の境界をどう守る�
 ## 記事・書籍・動画の構成
 
 原稿や素材と、出力を作る仕組みをどう分けるか。
+
+### 全体の構成
+
+* [原稿と組版を分ける出版の構成](publishing/manuscript-and-renderer-layout.mdx) - 原稿は公開先の形式のまま別のリポジトリに置き、組版側は読むだけにして PDF を作る。TechBooks と zenn-book-studio の構成を例にする。
 
 ### 原稿の加工
 

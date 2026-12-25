@@ -1,0 +1,102 @@
+---
+type: Architecture
+title: "モノレポの構成の選び方"
+description: "動かすもの、共有するもの、言語の数でモノレポの形を選ぶ。ルートをアプリにする形、apps と packages に分ける形、moon で束ねる形、Cargo workspace を実例で比べる。"
+tags: ["monorepo", "pnpm", "moon", "cargo"]
+sources:
+  - id: "rc"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/README.md#L71-L75"
+    title: "roadmap-creator のパッケージ境界"
+  - id: "rcvite"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/vite.config.ts"
+    title: "roadmap-creator vite.config.ts"
+  - id: "zbs"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/README.md"
+    title: "zenn-book-studio README"
+  - id: "moon"
+    resource: "https://github.com/UtakataKyosui/vite-plus-supabase-tanstack-start/blob/9300078307f159cb05bfa814703359891e40dcfd/.moon/toolchains.yml"
+    title: "moon のツールチェーン設定"
+  - id: "webmoon"
+    resource: "https://github.com/UtakataKyosui/vite-plus-supabase-tanstack-start/blob/9300078307f159cb05bfa814703359891e40dcfd/apps/web/moon.yml"
+    title: "apps/web の moon.yml"
+  - id: "just"
+    resource: "https://github.com/UtakataKyosui/vite-plus-supabase-tanstack-start/blob/9300078307f159cb05bfa814703359891e40dcfd/justfile"
+    title: "justfile"
+  - id: "cargo"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/Cargo.toml#L1-L35"
+    title: "voice-compass Cargo.toml"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 先に決めること
+
+ディレクトリの形より先に、次を確かめる。
+
+1. 動かすもの（配備や配布の単位）はいくつあるか
+2. 分けたコードを、リポジトリの外へ配るか
+3. ビルドの道具が言語ごとに違うか
+
+| 形 | 動かすもの | 外へ配る | 道具 | 実例 |
+| :---- | :---- | :---- | :---- | :---- |
+| ルートがアプリ | 1 つ | しない | 1 種類 | roadmap-creator |
+| `apps/` と `packages/` | 1 つ以上 | する | 1 種類 | zenn-book-studio |
+| moon で束ねる | 1 つ以上 | しない | 混ざっても可 | vite-plus-supabase-tanstack-start |
+| Cargo workspace | アプリと CLI | バイナリだけ | Rust と画面 | voice-compass |
+
+分ける理由がないうちは、1 つのパッケージのままでよい。分けると、公開する入口、ビルドの順番、バージョンの揃え方を決める手間が増える。
+
+## ルートをアプリにして、packages だけを切り出す
+
+roadmap-creator は、リポジトリのルートがアプリ本体である。`packages/` には、契約、ロジック、表示部品だけを置く。各パッケージは非公開で、ビルドせずに TypeScript のソースをそのまま公開する。[^rc]
+
+```text
+.
+├── src/                    # アプリ本体
+├── packages/api-contract/
+├── packages/domain/
+├── packages/ui/
+└── pnpm-workspace.yaml     # packages/* だけを登録
+```
+
+`apps/web` を作らないので、配備の設定やスクリプトのパスが短い。代わりに、ルートで動かすコマンドの対象があいまいになる。`vite.config.ts` に `defaultPackage: "."` を書いて、開発とビルドの対象を固定している。[^rcvite]
+
+目的は配布ではなく依存の向きを守ることなので、[lint での境界の検査](package-boundary-lint.mdx)と組で使う。2 つ目のアプリができたら、次の形に移す。
+
+## apps と packages に分ける
+
+zenn-book-studio は、CMS 本体を `apps/studio` に、ほかの CMS でも使えるロジックを `packages/` に置き、npm に公開する。[^zbs] 配るパッケージは、ビルドの成果物、バージョン、公開前の確認まで面倒を見ることになる。
+
+詳しくは[npm に公開するパッケージを含むモノレポの構成](publishable-packages-layout.mdx)に書いた。
+
+## moon でタスクの依存をつなぐ
+
+vite-plus-supabase-tanstack-start は、画面の `apps/web` と、API の契約やサーバー側のコードを持つ `apps/backend` を、moon のプロジェクトとして登録する。Node.js と pnpm の用意、依存の導入は Vite+ に任せ、moon には入れさせない。[^moon]
+
+`moon.yml` には、入力と出力を書く。API クライアントの生成は `/apps/backend/openapi.yaml` を入力にしているので、契約が変わったときだけ動き直す。[^webmoon]
+
+よく使う操作は `justfile` に 1 行ずつ並べ、中では moon を呼ぶ。[^just] 開発者が覚えるのは `just check` だけで済む。
+
+→ [moon でタスクの依存関係を持つ](moon-task-graph.mdx)
+
+## Cargo workspace に画面を同居させる
+
+voice-compass は、`crates/` のライブラリと CLI、`src-tauri/` のアプリを 1 つの Cargo workspace にまとめ、画面の `src/` はルートの `package.json` で管理する。`default-members` から `src-tauri` を外してあるので、ルートで `cargo test` を打つと、Tauri の要らない crate だけが対象になる。[^cargo]
+
+全体を調べるときは `--workspace` を明示する。CI で付け忘れると、アプリの検査が抜ける。
+
+→ [Tauri を薄い殻にするデスクトップアプリの構成](../desktop-app/thin-shell-layout.mdx)
+
+## どの形でも要るもの
+
+- 依存の向きを 1 つに決め、[逆向きを検査で止める](package-boundary-lint.mdx)
+- 版は [`pnpm-workspace.yaml` のカタログ](pnpm-install-policy.mdx)など 1 か所にまとめる
+- 生成物をコミットするなら、[作り直して差分がないことを確かめる](generated-code-drift.mdx)
+- CI で動かす範囲を絞るときは、[分からない変更を全検査に倒す](../delivery/fail-closed-change-detection.mdx)
+
+[^rc]: roadmap-creator のパッケージ境界
+[^rcvite]: roadmap-creator vite.config.ts
+[^zbs]: zenn-book-studio README
+[^moon]: moon のツールチェーン設定
+[^webmoon]: apps/web の moon.yml
+[^just]: justfile
+[^cargo]: voice-compass Cargo.toml

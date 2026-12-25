@@ -1,0 +1,107 @@
+---
+type: Architecture
+title: "自作 Mod 集の構成"
+description: "Claude Code の Mod を 1 機能 1 プラグインに分け、共通コードは同梱コピーで配り、組み合わせを統合テストで確かめる。utakata-cc-mod の構成を例にする。"
+tags: ["claude-code", "mod", "plugin", "marketplace"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/README.md"
+    title: "utakata-cc-mod README"
+  - id: "market"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/.claude-plugin/marketplace.json"
+    title: "utakata-cc-mod marketplace.json"
+  - id: "profile"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/harness-profile/README.md"
+    title: "harness-profile README"
+  - id: "shared"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/shared/local-llm/README.md#L5-L18"
+    title: "共通のローカル LLM 呼び出し基盤（配布と同期）"
+  - id: "sync"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/scripts/sync-local-llm.ts"
+    title: "sync-local-llm.ts"
+  - id: "scripts"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/package.json#L5-L18"
+    title: "utakata-cc-mod package.json の scripts"
+  - id: "ci"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/.github/workflows/goal-harness.yml"
+    title: "Goal harness ワークフロー"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+ハーネスを 1 つの大きなプラグインにすると、合わない機能だけを外せない。utakata-cc-mod は、1 つの役割を 1 つのプラグインに分け、使う側が選ぶ形にしている。
+
+```text
+utakata-cc-mod/
+├── .claude-plugin/marketplace.json  # 配布する一覧と分類
+├── plugins/<名前>/
+│   ├── .claude-plugin/              # プラグインの定義
+│   ├── hooks/                       # Mod の本体と単体テスト
+│   └── README.md                    # 使い方、設定、制約
+├── shared/                          # 共通コードの正本
+├── scripts/sync-*.ts                # 正本を各プラグインへ写す
+├── tests/integration/               # 組み合わせのテスト
+├── evals/                           # 効果を測る手順
+└── site/                            # README から作るドキュメント
+```
+
+`marketplace.json` には説明と分類が入っていて、ドキュメントサイトもここから作る。[^market][^readme]
+
+## 役割で分ける
+
+README では、プラグインを組み合わせる単位を次のように整理している。[^readme]
+
+| 役割 | プラグイン |
+| :---- | :---- |
+| 委譲 | goal-orchestrator、agent-router、execution-budget |
+| 状態管理 | auto-compact、task-checkpoint |
+| 品質確認 | verification-gate、change-review、lean-spec |
+| 調査と知識 | code-finder、rustxng-mcp、source-citation、notion-knowledge |
+| 並列実装 | workspace-isolation |
+| 操作の安全 | trust-boundary、approval-guard |
+| 依頼の確認 | clarify-fix-request |
+
+助言が競合する組もある。`cat` や `grep` の扱いがぶつかる advanced-rust-cli と bash-hints は、どちらか片方だけを入れると README に書いてある。[^readme]
+
+選ぶ手間は、`minimal`、`standard`、`full` の推奨構成で減らす。`/harness` を実行すると、その構成に足りない CLI や設定が分かる。[^profile]
+
+## 共通コードは写して配る
+
+プラグインは `plugins/<名前>` だけが利用者のキャッシュにコピーされる。`../../shared` を import すると、手元では動いても配布後に壊れる。[^shared]
+
+そこで `shared/` を正本にし、必要なファイルを各プラグインの `hooks/` へ写してコミットする。写し忘れは `--check` で見つける。
+
+```sh
+bun run scripts/sync-local-llm.ts          # コピーを正本に揃える
+bun run scripts/sync-local-llm.ts --check  # ずれていれば終了コード 1
+```
+
+写す先は `TARGETS` に列挙し、テストと README は含めない。[^sync] 重複したコードがリポジトリに残るが、正本が 1 つで、ずれを検査で止められるなら管理できる。
+
+## テストは 3 段に分ける
+
+1. 各プラグインの検証とテスト（`validate:all`、`test:all`）
+2. 共通コードのテスト（`test:shared`）
+3. 複数のプラグインを同時に動かす統合テスト（`test:integration`）
+
+3 番目が要るのは、単体で通った hook どうしが、同じ操作を取り合うことがあるためである。写したコードのずれもここで検査する。[^scripts] CI では、同期の確認を先に済ませてからテストを動かす。[^ci]
+
+ローカル LLM の効果は測定手順だけを用意し、README には「未測定」と書いてある。[^readme]
+
+## 部品になる手法
+
+- [修正依頼の中身が決まるまで編集を止める](block-edits-until-request-is-confirmed.mdx)
+- [検証結果を作業ツリーの指紋に結び付ける](tie-test-results-to-worktree-fingerprint.mdx)
+- [外部の内容を読んだあとだけ許可を厳しくする](taint-session-after-external-content.mdx)
+- [モデル選びは LLM に、リスク判定は規則に任せる](llm-suggests-rules-decide-routing.mdx)
+
+リポジトリ側の置き方は[リポジトリに置くハーネスの構成](repository-harness-layout.mdx)にある。
+
+[^readme]: utakata-cc-mod README
+[^market]: utakata-cc-mod marketplace.json
+[^profile]: harness-profile README
+[^shared]: 共通のローカル LLM 呼び出し基盤（配布と同期）
+[^sync]: sync-local-llm.ts
+[^scripts]: utakata-cc-mod package.json の scripts
+[^ci]: Goal harness ワークフロー

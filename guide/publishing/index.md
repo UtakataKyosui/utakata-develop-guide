@@ -2,6 +2,10 @@
 
 原稿や素材と、出力を作る仕組みをどう分けるか。
 
+## 全体の構成
+
+* [原稿と組版を分ける出版の構成](manuscript-and-renderer-layout.mdx) - 原稿は公開先の形式のまま別のリポジトリに置き、組版側は読むだけにして PDF を作る。TechBooks と zenn-book-studio の構成を例にする。
+
 ## 原稿の加工
 
 * [AI や WYSIWYG に渡す前に、独自記法を目印に置き換えて守る](protect-notation-before-rewrite.mdx) - Zenn の独自記法を一意な ID 入りのコードブロックに退避し、編集後に 1 件ずつ元へ戻して、欠けや重複があれば結果を受け取らない。

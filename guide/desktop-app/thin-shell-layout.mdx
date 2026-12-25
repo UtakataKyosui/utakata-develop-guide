@@ -1,0 +1,103 @@
+---
+type: Architecture
+title: "Tauri を薄い殻にするデスクトップアプリの構成"
+description: "処理を Tauri に依存しない crate に置き、Tauri は command と event の受け渡しだけを持つ。同じ処理を CLI からも使う voice-compass の構成を例にする。"
+tags: ["tauri", "rust", "cargo", "ipc"]
+sources:
+  - id: "arch"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/docs/ARCHITECTURE.md"
+    title: "voice-compass アーキテクチャ"
+  - id: "cargo"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/Cargo.toml#L1-L35"
+    title: "voice-compass Cargo.toml"
+  - id: "lib"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/src/lib.rs"
+    title: "src-tauri の lib.rs"
+  - id: "render"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/src/render.rs#L1-L30"
+    title: "変換ジョブ"
+  - id: "client"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src/ipc/client.ts"
+    title: "画面側の IPC クライアント"
+  - id: "dev"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/docs/DEVELOPMENT.md"
+    title: "voice-compass 開発者向けの手順"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+Tauri の command に処理を直接書くと、画面を起動しないと試せず、CLI を足すときに書き直しになる。voice-compass は、処理を crate に分け、`src-tauri` には受け渡しだけを置いている。
+
+```text
+voice-compass/
+├── src/                       # React の画面
+│   └── ipc/                   # command の型と呼び出し口
+├── src-tauri/src/
+│   ├── commands.rs            # command の入口
+│   ├── dto.rs                 # 画面とやり取りする型
+│   ├── error.rs               # エラーの code
+│   └── render.rs              # 変換ジョブの管理
+├── crates/
+│   ├── audio-core/            # 純粋な計算
+│   ├── audio-io/              # WAV の読み書き
+│   ├── offline-render/        # 変換の本体
+│   └── voice-compass-cli/     # 同じ処理を使う CLI
+└── Cargo.toml                 # workspace
+```
+
+```mermaid
+flowchart TB
+  ui["src（画面）"] -->|"command"| shell["src-tauri"]
+  shell -->|"event"| ui
+  shell --> render["offline-render"]
+  cli["voice-compass-cli"] --> render
+  render --> io["audio-io"]
+  render --> core["audio-core"]
+```
+
+crate はほかにもあり、図では変換に関わるものだけを描いた。
+
+## 層ごとの責務
+
+| 層 | 持つもの | 持たないもの |
+| :---- | :---- | :---- |
+| `src` | 画面と入力の状態 | 音声データ |
+| `src-tauri` | ジョブの開始と取り消し、進捗の通知、型の変換 | 音声の計算 |
+| `offline-render` | 変換の流れ | 画面と引数の解釈 |
+| `audio-core` | 数値計算とデータ型 | Tauri、音声デバイス、SDK |
+
+`audio-core` は、Tauri のシステムライブラリがない環境でも単独でテストできる。[^arch] workspace の `default-members` も Tauri に依存しない crate だけにしてある。[^cargo]
+
+設計文書には、crate ごとに「依存してよいもの」の表がある。使うあてのない crate を空のまま作らない、という決まりも書いてある。[^arch]
+
+## 画面との境界
+
+画面から Rust を呼ぶ経路は、command と event だけである。[^lib] 画面側では `src/ipc/client.ts` に呼び出しを集め、失敗を同じ形の `IpcError` にそろえる。Tauri 自体の失敗は文字列で届くため、ここで `internal` に変換する。[^client]
+
+変換のように長くかかる処理では、command は待たずに返り、進捗は event で送る。音声データそのものは画面へ送らない。同時に動かすのは 1 件で、取り消しも受け付ける。[^render]
+
+→ [IPC の契約を共有の fixture で両側から確かめる](ipc-contract-shared-fixtures.mdx)、[invoke の失敗を種類ごとの型に分ける](classify-ipc-rejections.mdx)
+
+型を手で書かずに生成する方法もある。
+
+→ [tauri-specta の生成物をコミットしてずれを検査する](generated-bindings-drift-check.mdx)
+
+## 未完成の機能を切り離す
+
+実時間の処理（Live）は feature `live` を付けたときだけ登録する。[^lib] 既定のビルドには command が存在しないので、画面の表示を隠すだけのやり方より確実に外せる。
+
+その代わり、CI では `live` を付けた場合の検査とテストも別に動かす。[^dev] 片方だけだと、普段ビルドしない側が壊れても気付かない。
+
+## 検査の分け方
+
+変更が Rust だけなら画面の検査を省き、画面だけなら Rust を省く。両側にまたがる IPC の fixture と Tauri の設定は、どちらの検査も動かす。[^dev]
+
+→ [分からない変更を全検査に倒す](../delivery/fail-closed-change-detection.mdx)、[Tauri に依存しない core crate を作る](core-crate-without-tauri.mdx)
+
+[^arch]: voice-compass アーキテクチャ
+[^cargo]: voice-compass Cargo.toml
+[^lib]: src-tauri の lib.rs
+[^render]: 変換ジョブ
+[^client]: 画面側の IPC クライアント
+[^dev]: voice-compass 開発者向けの手順

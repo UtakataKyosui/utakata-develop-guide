@@ -5,6 +5,8 @@ export default defineMeta({
   order: 3,
   pages: [
     "index",
+    "choose-monorepo-layout",
+    "publishable-packages-layout",
     "package-boundary-lint",
     "generated-code-drift",
     "vite-plus-toolchain",

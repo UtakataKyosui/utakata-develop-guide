@@ -2,6 +2,11 @@
 
 画面、API の契約、サーバー、定期処理をどう分けてつなぐか。
 
+## 全体の構成
+
+* [画面と API を 1 つの Worker に載せる構成](single-worker-app-layout.mdx) - TanStack Start と Void で画面・API・DB を 1 つの Cloudflare Worker にまとめ、OpenAPI を境界にして内側を層に分ける。roadmap-creator の構成を例にする。
+* [Rust のサーバーに React の画面を載せる構成](rust-server-with-inertia-layout.mdx) - Laravel for Rust と Inertia で、画面用の JSON API を作らずに React へデータを渡し、1 つのコンテナで配る。vercel-container-rust-backend-server の構成を例にする。
+
 ## 画面
 
 * [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする](accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。

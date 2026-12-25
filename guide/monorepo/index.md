@@ -2,6 +2,11 @@
 
 複数のアプリやパッケージを 1 つのリポジトリでどう分け、境界と道具をどう揃えるか。
 
+## 全体の構成
+
+* [モノレポの構成の選び方](choose-monorepo-layout.mdx) - 動かすもの、共有するもの、言語の数でモノレポの形を選ぶ。ルートをアプリにする形、apps と packages に分ける形、moon で束ねる形、Cargo workspace を実例で比べる。
+* [npm に公開するパッケージを含むモノレポの構成](publishable-packages-layout.mdx) - アプリと公開パッケージを同じリポジトリに置き、依存を一方向にして、固めた tarball を空のプロジェクトで試してから出す。zenn-book-studio の構成を例にする。
+
 ## 境界と生成物
 
 * [パッケージの依存の向きを lint で強制する](package-boundary-lint.mdx) - no-restricted-imports をディレクトリごとに切り替え、domain から UI、UI からルーティングやサーバーへの参照を禁止する方法。
