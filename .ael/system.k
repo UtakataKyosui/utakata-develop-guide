@@ -64,3 +64,22 @@ impl.Bind(ref.component("docs_site")) {
     owns = [impl.glob("blume.config.ts"), impl.glob("guide/**/meta.ts")]
     code = [impl.file("blume.config.ts")]
 }
+
+ael.Component("session_recording") {
+    runtime = "entire_cli_hooks"
+    title = "セッションの記録"
+    statement = "Claude Code のフックから Entire CLI を呼び、会話をチェックポイントとしてコミットに紐づける。"
+    preserves = [ref.invariant("session_logs_are_not_auto_pushed")]
+}
+
+ael.Invariant("session_logs_are_not_auto_pushed") {
+    title = "会話ログを自動で push しない"
+    statement = "共有設定 .entire/settings.json の strategy_options.push_sessions は false にする。"
+    description = "このリポジトリは公開されていて、会話には非公開リポジトリの名前やローカルのパスが混ざりうる。自動の検査はない。entire status の Automatic checkpoint pushing が disabled であることを確かめる。"
+    category = "security"
+    scope = [ref.component("session_recording")]
+}
+
+impl.Bind(ref.component("session_recording")) {
+    code = [impl.file(".entire/settings.json"), impl.file(".claude/settings.json")]
+}
