@@ -5,6 +5,7 @@ export default defineMeta({
   order: 5,
   pages: [
     "index",
+    "cli-layout-with-injected-io",
     "plan-then-apply",
     "hardened-subprocess",
     "rewrite-without-relaxing-policy",

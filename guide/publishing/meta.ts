@@ -5,6 +5,7 @@ export default defineMeta({
   order: 7,
   pages: [
     "index",
+    "manuscript-and-renderer-layout",
     "protect-notation-before-rewrite",
     "safe-autofix-for-prose",
     "zenn-source-to-print-pdf",

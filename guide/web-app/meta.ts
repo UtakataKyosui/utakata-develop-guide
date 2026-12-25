@@ -5,6 +5,8 @@ export default defineMeta({
   order: 2,
   pages: [
     "index",
+    "single-worker-app-layout",
+    "rust-server-with-inertia-layout",
     "accessible-props-with-never",
     "modern-css-with-modern-web-guidance",
     "layered-css-with-low-specificity",

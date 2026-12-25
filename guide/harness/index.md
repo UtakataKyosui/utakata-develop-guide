@@ -2,6 +2,11 @@
 
 コーディングエージェントに読ませるもの、止めるもの、確かめるものをどう配置するか。
 
+## 全体の構成
+
+* [リポジトリに置くハーネスの構成](repository-harness-layout.mdx) - 指示、Skill、Mod、設計契約、検証コマンドを別々の場所に置き、エージェントに読ませるものと機械に止めさせるものを分ける。roadmap-creator の構成を例にする。
+* [自作 Mod 集の構成](mod-collection-layout.mdx) - Claude Code の Mod を 1 機能 1 プラグインに分け、共通コードは同梱コピーで配り、組み合わせを統合テストで確かめる。utakata-cc-mod の構成を例にする。
+
 ## 指示と隔離
 
 * [AGENTS.md と .agents/skills を正本にして複数のエージェントで共有する](share-agent-instructions-across-tools.mdx) - 指示は AGENTS.md、Skill は .agents/skills に置き、Claude Code からは import とシンボリックリンクで読ませる。

@@ -5,6 +5,8 @@ export default defineMeta({
   order: 1,
   pages: [
     "index",
+    "repository-harness-layout",
+    "mod-collection-layout",
     "share-agent-instructions-across-tools",
     "devcontainer-agent-sandbox",
     "block-edits-until-request-is-confirmed",

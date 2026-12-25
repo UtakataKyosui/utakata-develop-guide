@@ -1,0 +1,92 @@
+---
+type: Architecture
+title: "npm に公開するパッケージを含むモノレポの構成"
+description: "アプリと公開パッケージを同じリポジトリに置き、依存を一方向にして、固めた tarball を空のプロジェクトで試してから出す。zenn-book-studio の構成を例にする。"
+tags: ["monorepo", "pnpm", "npm", "changesets"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/README.md#L1-L36"
+    title: "zenn-book-studio README"
+  - id: "agents"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/AGENTS.md"
+    title: "zenn-book-studio AGENTS.md（リリース）"
+  - id: "pkg"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/packages/manuscript/package.json"
+    title: "zenn-manuscript package.json"
+  - id: "ws"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/pnpm-workspace.yaml"
+    title: "zenn-book-studio pnpm-workspace.yaml"
+  - id: "verify"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/scripts/verify-packages.sh"
+    title: "verify-packages.sh"
+  - id: "root"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/package.json#L1-L24"
+    title: "zenn-book-studio package.json"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+```text
+zenn-book-studio/
+├── apps/studio/                    # CMS 本体と CLI
+├── packages/
+│   ├── mcp/                        # AI 執筆補助の MCP サーバー
+│   ├── core/                       # 原稿の読み書き、組版（Node.js）
+│   ├── manuscript/                 # 記法の変換（ブラウザーと Node.js）
+│   └── github-content-store/       # GitHub を保管先に使う汎用ライブラリ
+├── docs/                           # 利用者向けの文書
+├── scripts/                        # 公開前の確認
+└── pnpm-workspace.yaml             # 登録とカタログ
+```
+
+```mermaid
+flowchart TB
+  studio["apps/studio"] --> mcp["packages/mcp"]
+  mcp --> core["packages/core"]
+  core --> manuscript["packages/manuscript"]
+  studio --> store["packages/github-content-store"]
+```
+
+依存の向きは `studio → mcp → core → manuscript` の一方向である。`github-content-store` はどのパッケージにも依存しない。[^readme]
+
+## 分ける線の引き方
+
+パッケージの境目は、動く環境と使い道で決まっている。
+
+- `manuscript` はブラウザーと Node.js の両方で動く。ファイルを読む処理を入れると画面から使えなくなるので、`core` に分ける
+- `core` は Node.js 専用で、PDF の組版も持つ
+- `github-content-store` は `fetch` だけで動き、Zenn のことを知らない。別の用途にも使える
+- `mcp` は手元の AI クライアントから呼ぶ入口で、画面を持たない
+
+画面の部品だからという理由では分けていない。画面を使うのは `studio` だけなので、アプリの中に置いたままにしてある。
+
+## パッケージの作り
+
+`exports` に並べた入口だけを外から使えるようにし、`files` には `dist` など配るものだけを書く。`publishConfig.access` を `public` にし、公開の直前にビルドが走る。[^pkg]
+
+パッケージどうしは `workspace:*` でつなぎ、外部の依存の版はカタログにまとめる。[^ws] 参照先はビルド済みの `dist` なので、型検査の前に全体のビルドが要る。ルートの `ready` は、ビルド、検査、テストの順に並べてある。[^root]
+
+ソースをそのまま参照する[ルートがアプリの形](choose-monorepo-layout.mdx)に比べると、変更のたびにビルドを挟む分だけ遅い。利用者が受け取るものと同じ経路で動かせるのが見返りである。
+
+## 公開までの流れ
+
+1. 利用者に見える変更の PR に、`.changeset/*.md` を 1 つ入れる。要らない変更には `no-changeset` ラベルを付ける
+2. CI が changeset の有無を調べる
+3. `main` に入ると、版と `CHANGELOG.md` を上げる PR が自動でできる
+4. 人が確認してマージすると、npm に公開される
+
+5 つのパッケージは同じ版で上がる。[^agents] 組み合わせの対応表を持たなくて済む。変わっていないパッケージの版も上がるのは受け入れている。
+
+## 固めたものを空の環境で試す
+
+`verify-packages.sh` は、5 つを `pnpm pack` で固め、空の npm プロジェクトに入れて、CLI の配信、MCP サーバーの応答、PDF の出力を確かめる。[^readme][^verify] workspace の中で通るテストでは、`files` の書き忘れや、依存の宣言漏れが見つからない。
+
+→ [配る形に固めたものを検証する](../delivery/verify-packed-artifact.mdx)
+
+[^readme]: zenn-book-studio README
+[^agents]: zenn-book-studio AGENTS.md（リリース）
+[^pkg]: zenn-manuscript package.json
+[^ws]: zenn-book-studio pnpm-workspace.yaml
+[^verify]: verify-packages.sh
+[^root]: zenn-book-studio package.json

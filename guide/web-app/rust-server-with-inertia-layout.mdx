@@ -1,0 +1,108 @@
+---
+type: Architecture
+title: "Rust のサーバーに React の画面を載せる構成"
+description: "Laravel for Rust と Inertia で、画面用の JSON API を作らずに React へデータを渡し、1 つのコンテナで配る。vercel-container-rust-backend-server の構成を例にする。"
+tags: ["rust", "inertia", "react", "container"]
+sources:
+  - id: "agents"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/AGENTS.md"
+    title: "vercel-container-rust-backend-server AGENTS.md"
+  - id: "tasks"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/src/http/handlers/tasks.rs#L29-L52"
+    title: "タスクのハンドラー"
+  - id: "web"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/src/routes/web.rs"
+    title: "画面のルート"
+  - id: "api"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/src/routes/api.rs"
+    title: "API のルート"
+  - id: "mcp"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/src/http/handlers/mcp.rs"
+    title: "MCP のハンドラー"
+  - id: "docker"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/Dockerfile.vercel"
+    title: "Dockerfile.vercel"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/README.md"
+    title: "vercel-container-rust-backend-server README"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 向いている場面
+
+業務処理を Rust で書きたいが、画面のためだけに JSON API とクライアントを用意したくないとき。Inertia を使うと、ハンドラーが React のページ名と props を返し、画面はそれを受け取って描く。
+
+画面用の API がない代わりに、ほかのアプリからは呼べない。外部に公開する入口は別に作る。
+
+## 全体像
+
+```text
+vercel-container-rust-backend-server/
+├── src/
+│   ├── app.rs              # ルート、認証、ミドルウェアの組み立て
+│   ├── routes/             # web.rs（画面）、api.rs（外部向け）
+│   ├── http/handlers/      # 資源ごとのハンドラー
+│   ├── actions/            # 複数の入口から呼ぶ業務処理
+│   ├── models/             # DB のモデル
+│   └── mcp/                # AI クライアント向けのツール
+├── resources/js/pages/     # React のページ
+├── database/migrations/    # SQL
+├── tests/                  # HTTP のテスト
+└── Dockerfile.vercel       # 配布するコンテナ
+```
+
+```mermaid
+flowchart TB
+  browser["ブラウザー"] --> web["routes/web.rs"]
+  ai["AI クライアント"] --> api["routes/api.rs の /mcp"]
+  web --> handler["http/handlers"]
+  api --> mcp["mcp"]
+  handler --> action["actions と models"]
+  mcp --> action
+  action --> db["PostgreSQL"]
+  handler -->|"ページ名と props"| react["resources/js/pages"]
+```
+
+## 画面へのデータの渡し方
+
+`index` は DB から読んだ値を props にして、`Tasks/Index` に渡す。保存する `store` は、検証済みのフォームを受け取って一覧へ戻す。[^tasks]
+
+```rust
+// 抜粋
+Ok(inertia::render("Tasks/Index", props! { tasks, actionable, waiting }))
+```
+
+ハンドラーの関数名は `index`、`store`、`update` などの決まった動詞にそろえる。収まらない操作は、`task_completion` のように別の資源としてモジュールを分ける。[^agents] ルートの一覧を見れば、完了の登録と取り消しが `PUT` と `DELETE` で対になっていることが分かる。[^web]
+
+## 入口を増やすときの分け方
+
+MCP の入口は `/api/mcp` にある。画面のセッションではなくトークンで利用者を決め、そこから先は同じモデルを使う。[^api][^mcp] 業務処理をハンドラーに直接書いていると、MCP 側にも同じ規則を写すことになる。タスクの完了と在庫の引き落としのように、守る条件が多い処理は `actions/` に出してある。
+
+→ [状態の変更を条件付き UPDATE の件数で判定する](conditional-update-transition.mdx)
+
+## 配り方
+
+`Dockerfile.vercel` は 3 段である。Node の段で画面を、Rust の段でバイナリをビルドし、最後の `debian:trixie-slim` に成果物だけを写して、一般ユーザーで動かす。[^docker]
+
+セッション、キャッシュ、キューは既定で PostgreSQL に置く。[^docker] コンテナの外に要るのは DB だけなので、手元の Docker Compose と本番の差が小さい。
+
+マイグレーションは、新しい版を公開する前に CI から本番へ適用する。その間は古い版が新しいスキーマで動くため、列やテーブルを足す変更を先に出し、消す変更は次のリリースに回す。[^readme]
+
+→ [依存だけを先にビルドしてレイヤーを再利用する](../delivery/container-dependency-layer.mdx)
+
+## 1 つの Worker に載せる構成との違い
+
+| 観点 | この構成 | [1 つの Worker](single-worker-app-layout.mdx) |
+| :---- | :---- | :---- |
+| 画面とサーバーの境界 | ページ名と props | OpenAPI の契約 |
+| 外部向けの入口 | 別に作る | 契約どおりの `/api` をそのまま使える |
+| 動かすもの | コンテナと PostgreSQL | Worker と D1 |
+| 型の共有 | 言語が違うため、props の型は画面側でも書く | 生成した型を両方で使う |
+
+[^agents]: vercel-container-rust-backend-server AGENTS.md
+[^tasks]: タスクのハンドラー
+[^web]: 画面のルート
+[^api]: API のルート
+[^mcp]: MCP のハンドラー
+[^docker]: Dockerfile.vercel
+[^readme]: vercel-container-rust-backend-server README

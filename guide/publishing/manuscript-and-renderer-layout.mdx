@@ -1,0 +1,75 @@
+---
+type: Architecture
+title: "原稿と組版を分ける出版の構成"
+description: "原稿は公開先の形式のまま別のリポジトリに置き、組版側は読むだけにして PDF を作る。TechBooks と zenn-book-studio の構成を例にする。"
+tags: ["zenn", "pdf", "markdown", "typesetting"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/TechBooks/blob/8730fb34950ccbb25ebdff59d4ae8dd9b7181264/README.md"
+    title: "TechBooks README"
+  - id: "ci"
+    resource: "https://github.com/UtakataKyosui/TechBooks/blob/8730fb34950ccbb25ebdff59d4ae8dd9b7181264/.github/workflows/build-book.yml#L28-L48"
+    title: "TechBooks の PDF ビルド"
+  - id: "eval"
+    resource: "https://github.com/UtakataKyosui/TechBooks/blob/8730fb34950ccbb25ebdff59d4ae8dd9b7181264/docs/typesetting-engine-evaluation.md"
+    title: "組版エンジンの比較"
+  - id: "studio"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/README.md#L1-L16"
+    title: "zenn-book-studio README"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 全体像
+
+同じ原稿を Web と紙の両方に出すとき、紙のために原稿を複製すると、直した箇所が片方にしか残らない。TechBooks は、Zenn の原稿を持つリポジトリとは別に作り、原稿を読んで PDF を作るだけにしている。
+
+```text
+原稿のリポジトリ
+└── books/<slug>/
+    ├── config.yaml            # 章の順序と書誌情報
+    └── *.md                   # Zenn の記法のまま
+
+TechBooks/
+├── src/build.ts               # 原稿を読み、PDF を出す
+├── src/theme/                 # 記法の変換と紙面のデザイン
+├── fonts/                     # 紙面で使うフォント
+├── docs/                      # 組版エンジンの比較
+└── out/                       # 生成物。コミットしない
+```
+
+```mermaid
+flowchart TB
+  source["原稿のリポジトリ"] --> zenn["Zenn"]
+  source -->|"読むだけ"| build["src/build.ts"]
+  theme["src/theme"] --> build
+  build --> pdf["out/slug.pdf"]
+```
+
+## 境界の決め方
+
+- 章の順序と書誌情報は、Zenn の `config.yaml` をそのまま使う。紙専用の目次を作らない
+- 組版側は原稿を書き換えない。生成物も組版側にだけ置く
+- 原稿の場所は引数か環境変数で渡す[^readme]
+
+紙だけの都合で原稿に独自の記法を足すと、Zenn の表示が崩れる。違いは変換の側で吸収する。
+
+## 組版の変更と原稿の変更を分けて確かめる
+
+PR の CI では、原稿を決まったコミットに固定する。[^ci] 固定しないと、紙面が変わったときに、組版を直したからか、原稿が進んだからか区別できない。新しい原稿で確かめたいときは、固定先を更新する。
+
+## 組版エンジンは差し替えられるようにする
+
+エンジンの選定では、同じ原稿と判型で 2 つを比べ、サイズ、ビルド時間、文字の抽出、ライセンスを記録している。[^eval] 用途が変わったときの再評価の条件も残してある。[^readme] 理由が残っていないと、次に困ったとき同じ比較からやり直すことになる。
+
+## 編集画面も持つ場合
+
+zenn-book-studio は、編集、Zenn のプレビュー、PDF の確認を 1 つのアプリで行う。記法の変換は `packages/manuscript`、組版は `packages/core` に分け、同じ Markdown から両方の出力を作る。[^studio]
+
+原稿を書く人が自分だけで、手元のエディターで足りるなら、TechBooks の形で十分である。画面で編集したい、ほかの人にも使ってもらうとなったら、こちらの形にする。
+
+→ [Zenn の原稿から印刷用の PDF を作る](zenn-source-to-print-pdf.mdx)、[書き換えの前に記法を保護する](protect-notation-before-rewrite.mdx)、[npm に公開するパッケージを含むモノレポの構成](../monorepo/publishable-packages-layout.mdx)
+
+[^readme]: TechBooks README
+[^ci]: TechBooks の PDF ビルド
+[^eval]: 組版エンジンの比較
+[^studio]: zenn-book-studio README

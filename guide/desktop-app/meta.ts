@@ -5,6 +5,7 @@ export default defineMeta({
   order: 4,
   pages: [
     "index",
+    "react-first-tauri-layout",
     "core-crate-without-tauri",
     "generated-bindings-drift-check",
     "ipc-contract-shared-fixtures",

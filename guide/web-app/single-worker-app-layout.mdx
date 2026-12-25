@@ -1,0 +1,114 @@
+---
+type: Architecture
+title: "画面と API を 1 つの Worker に載せる構成"
+description: "TanStack Start と Void で画面・API・DB を 1 つの Cloudflare Worker にまとめ、OpenAPI を境界にして内側を層に分ける。roadmap-creator の構成を例にする。"
+tags: ["tanstack-start", "void", "cloudflare", "openapi"]
+sources:
+  - id: "backend"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/docs/backend.md"
+    title: "roadmap-creator バックエンド（API・DB）"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/README.md"
+    title: "roadmap-creator README"
+  - id: "route"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/src/routes/api/invitations.$token.accept.ts"
+    title: "招待を受けるルート"
+  - id: "http"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/src/server/http.ts"
+    title: "ルートの共通処理"
+  - id: "session"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/src/api/session.ts"
+    title: "ログイン状態の取得"
+  - id: "void"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/void.config.ts"
+    title: "roadmap-creator void.config.ts"
+  - id: "ael"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.ael/system.k"
+    title: "roadmap-creator .ael/system.k"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T11:00:00Z" }
+---
+
+## 向いている場面
+
+画面と API を同じ人が作り、配備先が Cloudflare で、別の利用者に API を単独で配る予定がないとき。サーバーを分けないので、CORS や 2 つの配備の順番を考えなくて済む。
+
+roadmap-creator は、画面と同じ Worker で API を動かす。DB は Void の既定である D1 を使い、マイグレーションの適用も Void に任せている。[^backend]
+
+## 全体像
+
+```text
+roadmap-creator/
+├── openapi/openapi.yaml       # API 契約の正本
+├── packages/
+│   ├── api-contract/          # 契約から生成した型と Zod
+│   ├── domain/                # 画面に依存しないロジック
+│   └── ui/                    # 表示だけの部品
+├── src/
+│   ├── routes/                # 画面のルート
+│   │   └── api/               # API のルート（薄い変換）
+│   ├── server/                # 業務処理。DB を引数で受ける
+│   ├── api/                   # 生成したクライアントと HTTP 層
+│   └── components/            # 画面の組み立て
+├── db/                        # スキーマ、マイグレーション、seed
+└── void.config.ts             # Worker と D1 の設定
+```
+
+```mermaid
+flowchart TB
+  spec["openapi.yaml"] -->|"生成"| contract["packages/api-contract"]
+  spec -->|"生成"| client["src/api のクライアント"]
+  page["画面"] --> client
+  client -->|"/api"| route["src/routes/api"]
+  route --> server["src/server"]
+  server --> db["D1"]
+  contract --> domain["packages/domain"]
+  domain --> server
+  domain --> page
+```
+
+同じ Worker の中でも、画面のデータは `src/server` を直接呼ばず、契約どおりの HTTP を通す。例外はログイン状態の取得で、`src/api/session.ts` がサーバー側の処理を直接使う。[^session]型と検証は契約から生成するので、画面とサーバーで別々に書かない。[^readme]
+
+## ルートは薄くする
+
+API のルートは、URL とメソッドを業務処理につなぐだけにする。[^route]
+
+```ts
+POST: ({ params }) => handle((actorId) => acceptInvitation(db, actorId, params.token)),
+```
+
+`handle` が、ログイン中の利用者の特定、JSON への変換、エラー形式の統一を受け持つ。[^http] 業務処理は DB と利用者の ID を引数で受け取るため、HTTP を通さずにテストできる。
+
+エラーの形がルートごとにばらけないのは、この入口が 1 つだからである。
+
+## 置き場所の決め方
+
+| 迷うもの | 置き場所 | 理由 |
+| :---- | :---- | :---- |
+| 日付や権限の判定 | `packages/domain` | 画面とサーバーの両方で使う |
+| DB を読み書きする処理 | `src/server` | Worker の中でだけ動く |
+| ルーティングやデータ取得を含む部品 | `src/components` | `packages/ui` は TanStack と Void に依存できない |
+| 見た目だけの部品 | `packages/ui` | データの取り方に縛られない |
+
+この向きは AEL と lint の両方で固定してある。[^ael]
+
+## 環境変数とログ
+
+値は `env.ts` に宣言し、`void/env` から読む。Worker の中では `process.env` に `.env` の値が入らないためである。[^backend]
+
+招待 URL のようにトークンを含む URL があるので、リクエスト URL を残すログは切ってある。[^void] URL に秘密を載せる機能を足したら、ログの設定も見直す。
+
+## 部品になる手法
+
+- 契約: [OpenAPI から型・検証・クライアントを生成する](openapi-contract-and-generated-code-check.mdx)
+- 画面: [WebMCP のツールを画面を開いている間だけ登録する](webmcp-tools-scoped-to-screen.mdx)
+- 配備: [検証から配備までのパイプラインの構成](../delivery/pipeline-layout.mdx)
+
+サーバーを Rust で書きたいときは[Rust のサーバーに React の画面を載せる構成](rust-server-with-inertia-layout.mdx)を見る。
+
+[^backend]: roadmap-creator バックエンド（API・DB）
+[^readme]: roadmap-creator README
+[^route]: 招待を受けるルート
+[^http]: ルートの共通処理
+[^session]: ログイン状態の取得
+[^void]: roadmap-creator void.config.ts
+[^ael]: roadmap-creator .ael/system.k

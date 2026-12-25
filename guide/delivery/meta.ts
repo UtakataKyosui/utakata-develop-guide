@@ -5,6 +5,7 @@ export default defineMeta({
   order: 6,
   pages: [
     "index",
+    "pipeline-layout",
     "fail-closed-change-detection",
     "aggregate-required-check",
     "reuse-successful-checks",
