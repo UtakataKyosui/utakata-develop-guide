@@ -1,0 +1,59 @@
+import ael
+import ael.impl
+import ael.ref
+
+ael.Component("docs_site") {
+    runtime = "blume_static_site"
+    title = "ドキュメントサイト"
+    statement = "guide/ を OKF v0.3 の書き方に沿った bundle として読み、Blume で静的サイトにする。"
+    preserves = [
+        ref.invariant("okf_keys_are_declared")
+        ref.invariant("concepts_cite_pinned_sources")
+        ref.invariant("private_repositories_stay_out")
+        ref.invariant("indexes_list_every_concept")
+    ]
+}
+
+ael.Invariant("okf_keys_are_declared") {
+    title = "OKF のキーは宣言してから使う"
+    statement = "guide/ の frontmatter で使う OKF のキーは、blume.config.ts の okfFrontmatter に宣言してある。"
+    description = "Blume は未宣言のキーがあるとビルドを止める。確認は bun run build で行う。"
+    category = "consistency"
+    scope = [ref.component("docs_site")]
+}
+
+ael.Invariant("concepts_cite_pinned_sources") {
+    title = "手法は固定した出典を持つ"
+    statement = "テクニックの concept は type を持ち、sources にコミット SHA を含む GitHub のリンクを書く。"
+    description = "自動の検査はない。レビューで確かめる。"
+    category = "consistency"
+    scope = [ref.component("docs_site")]
+}
+
+ael.Invariant("private_repositories_stay_out") {
+    title = "非公開リポジトリを載せない"
+    statement = "guide/ には、非公開リポジトリの名前と中身を書かない。"
+    description = "このリポジトリは公開されている。自動の検査はない。レビューで確かめる。"
+    category = "security"
+    scope = [ref.component("docs_site")]
+}
+
+ael.Invariant("indexes_list_every_concept") {
+    title = "目次と concept が一致する"
+    statement = "changelog を除く concept は、同じディレクトリの index.md と guide/index.md の両方に載っている。"
+    description = "自動の検査はない。リンク切れだけは blume validate で見つかる。"
+    category = "consistency"
+    scope = [ref.component("docs_site")]
+}
+
+ael.Decision("concepts_in_mdx") {
+    title = "concept を MDX で書く"
+    statement = "concept は .mdx で書き、OKF の予約ファイル index.md と log.md だけを .md にする。"
+    rationale = "リポジトリの記事は MDX で書く方針である。OKF v0.3 は .mdx を asset として扱うため、OKF のツールにはビルドが出力する .md を渡す。"
+    governs = [ref.component("docs_site")]
+}
+
+impl.Bind(ref.component("docs_site")) {
+    owns = [impl.glob("blume.config.ts")]
+    code = [impl.file("blume.config.ts")]
+}
