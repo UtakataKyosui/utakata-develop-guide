@@ -78,7 +78,7 @@ Ok(inertia::render("Tasks/Index", props! { tasks, actionable, waiting }))
 
 MCP の入口は `/api/mcp` にある。画面のセッションではなくトークンで利用者を決め、そこから先は同じモデルを使う。[^api][^mcp] 業務処理をハンドラーに直接書いていると、MCP 側にも同じ規則を写すことになる。タスクの完了と在庫の引き落としのように、守る条件が多い処理は `actions/` に出してある。
 
-→ [状態の変更を条件付き UPDATE の件数で判定する](conditional-update-transition.mdx)
+→ [状態の変更を条件付き UPDATE の件数で判定する]((server)/conditional-update-transition.mdx)
 
 ## 配り方
 
@@ -88,7 +88,7 @@ MCP の入口は `/api/mcp` にある。画面のセッションではなくト�
 
 マイグレーションは、新しい版を公開する前に CI から本番へ適用する。その間は古い版が新しいスキーマで動くため、列やテーブルを足す変更を先に出し、消す変更は次のリリースに回す。[^readme]
 
-→ [依存だけを先にビルドしてレイヤーを再利用する](../delivery/container-dependency-layer.mdx)
+→ [依存だけを先にビルドしてレイヤーを再利用する](../delivery/(release)/container-dependency-layer.mdx)
 
 ## 1 つの Worker に載せる構成との違い
 

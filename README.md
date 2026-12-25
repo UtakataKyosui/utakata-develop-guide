@@ -10,7 +10,8 @@ UtakataKyosui が個人開発で使っている構成と、それを支えるテ
 | `guide/log.md` | 変更履歴 |
 | `guide/<分類>/*-layout.mdx` | 全体の構成。置き場所、依存の向き、選んだ理由を書く |
 | `guide/<分類>/*.mdx` | 部品になる手法。1 ファイルに 1 つ書く |
-| `guide/<分類>/meta.ts` | サイドバーの見出しと並び順 |
+| `guide/<分類>/(<段>)/*.mdx` | 記事の多い分類を分けた段。丸括弧のフォルダ名は URL に出ない |
+| `meta.ts` | サイドバーの見出しと並び順。分類と段のフォルダに置く |
 | `blume.config.ts` | Blume の設定。OKF の frontmatter キーを宣言している |
 | `public/_headers` | 配信時のレスポンスヘッダー。全 URL に `noindex` を付ける |
 | `wrangler.jsonc` | Cloudflare Workers の設定 |
@@ -34,7 +35,8 @@ OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset と�
 - frontmatter に `type` を必ず書き、出典を `sources` と本文の脚注で示す
 - 本文は CommonMark と GFM の範囲で書き、JSX と `import` は使わない。`<` と `{` はバッククォートで囲む
 - 技術名ではなく、何を作るときに読むかで分類を選ぶ
-- 追加したら、同じディレクトリの `index.md` と `meta.ts`、`guide/index.md`、`guide/log.md` も更新する
+- 段のある分類（`harness`、`web-app`、`delivery`）では、記事を段のフォルダに置く。全体の構成の記事は分類の直下に置く
+- 追加したら、分類の `index.md`、記事と同じフォルダの `meta.ts`、`guide/index.md`、`guide/log.md` も更新する
 - 非公開リポジトリの名前や中身は書かない
 
 ## 動かす

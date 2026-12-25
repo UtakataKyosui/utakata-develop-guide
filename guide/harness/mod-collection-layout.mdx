@@ -91,10 +91,10 @@ bun run scripts/sync-local-llm.ts --check  # ずれていれば終了コード 1
 
 ## 部品になる手法
 
-- [修正依頼の中身が決まるまで編集を止める](block-edits-until-request-is-confirmed.mdx)
-- [検証結果を作業ツリーの指紋に結び付ける](tie-test-results-to-worktree-fingerprint.mdx)
-- [外部の内容を読んだあとだけ許可を厳しくする](taint-session-after-external-content.mdx)
-- [モデル選びは LLM に、リスク判定は規則に任せる](llm-suggests-rules-decide-routing.mdx)
+- [修正依頼の中身が決まるまで編集を止める]((interventions)/block-edits-until-request-is-confirmed.mdx)
+- [検証結果を作業ツリーの指紋に結び付ける]((verification)/tie-test-results-to-worktree-fingerprint.mdx)
+- [外部の内容を読んだあとだけ許可を厳しくする]((interventions)/taint-session-after-external-content.mdx)
+- [モデル選びは LLM に、リスク判定は規則に任せる]((delegation)/llm-suggests-rules-decide-routing.mdx)
 
 リポジトリ側の置き方は[リポジトリに置くハーネスの構成](repository-harness-layout.mdx)にある。
 
