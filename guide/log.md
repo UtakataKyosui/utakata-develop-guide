@@ -1,5 +1,13 @@
 # 変更履歴
 
+## 2026-12-26
+* **Creation**: [Code Proof と Lean 4 で、実コードの反例探索と証明を分けて進める](delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx) を追加した。
+* **Creation**: [clever-wasm の例で、Wasm 実行基盤を証明・仕様テスト・差分検査で確かめる](delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) を追加した。
+* **Creation**: [UI Research で既存製品の根拠を集めてから、画面の設計を決める](web-app/(advanced)/(ui)/research-ui-before-implementation.mdx) を追加した。
+* **Creation**: [Dylint で Rust のプロジェクト独自の決まりを検査する](delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx) を追加した。
+* **Creation**: [撮影と画像差分を分け、reg-cli で見た目の回帰を検査する](delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx) を追加した。
+* **Update**: [配送や再送の設計を、TypeScript のモデルで全状態探索する](web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx) に、導入例と用途、検査結果の読み方、ライセンスの注意点を追記した。
+
 ## 2026-12-25
 * **Update**: 7 分類の手法を「基礎」と「応用」に分けた。記事の URL は変えていない。
 * **Update**: サイドバーの 7 分類を折りたためるようにした。

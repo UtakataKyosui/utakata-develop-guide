@@ -1,0 +1,89 @@
+---
+type: "Playbook"
+title: "UI Research で既存製品の根拠を集めてから、画面の設計を決める"
+description: "同じ観察項目で複数の UI を調べ、操作状態やアクセシビリティの根拠を揃え、推奨案と受け入れ条件を実装前に決める。"
+tags: ["ui", "design", "agent-skill", "accessibility"]
+sources:
+  - id: "page"
+    resource: "https://aiforui.dev/skills/ui-research"
+    title: "AI for UI: UI Research"
+  - id: "skill"
+    resource: "https://github.com/emilkowalski/skills/blob/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/ui-research/SKILL.md"
+    title: "UI Research SKILL.md"
+  - id: "license"
+    resource: "https://github.com/emilkowalski/skills/blob/82d613b20ae1ef6e8c1951232d8f8edabf784f95/LICENSE"
+    title: "emilkowalski/skills LICENSE"
+  - id: "cli"
+    resource: "https://github.com/vercel-labs/skills/blob/cf40f6eb937e8ec9212250622e95d59b276f6802/README.md"
+    title: "Skills CLI README"
+generated: { by: "chatgpt", at: "2026-12-25T14:59:00Z" }
+---
+
+## 何を解決するか
+
+画面を実装させるだけだと、エージェントは一般的なパターンをそれらしく配置することはできても、どこを掴めばいいか、エラー状態をどう知らせるかなどの設計判断が抜けることがある。実装前に、他の製品が同じ問題をどのように解決しているかを調査する。
+
+[UI Research](https://aiforui.dev/skills/ui-research) は Emil Kowalski の Agent Skill。公開されている製品や OSS、指針を同じ項目で調べ、根拠から対象プロジェクトに合う具体的な一案を導く。画像の収集や UI の実装をする道具ではなく、設計判断のための読み取り専用の工程である。[^page][^skill]
+
+## どう使うか
+
+公開 Skill の個別導入コマンド。
+
+```sh
+npx skills@latest add emilkowalski/skills --skill ui-research
+```
+
+Skill は MIT ライセンス。講座への加入は不要。[^license] Skills CLI の調査時点の要件は Node.js 22.20 以降で、既定はプロジェクトへのインストール。版と取得した Skill の内容・ハッシュを確認する。再現性が必要なら生成される `skills-lock.json` を管理し、固定された commit を利用する。[^cli]
+
+```text
+/ui-research Resizable の掴める場所が分かりやすい設計を調査して。
+既存のデザイントークンと、マウス・タッチ・キーボードの操作を考慮。
+参照先、観察した根拠、推奨する設計、不採用の理由、
+受入条件を出してください。まだコードは変更しないでください。
+```
+
+| 段階 | 調べること |
+| :---- | :---- |
+| 問題を定義 | 解決したい設計上の判断、ユーザー、現在の制約 |
+| 参照先を選ぶ | 4〜6 件。競合、異分野、OSS 実装、アクセシビリティ指針など |
+| 同じ項目で観察 | 空、読み込み中、エラー、キーボード、タッチ、フォーカス、モーション、文言 |
+| 根拠を分ける | 実測、ソースを読んだ、公式資料、画像を見た、未確認 |
+| 一案に絞る | なぜこの設計にするか、別の案を採らない理由、未確認点 |
+| 実装へ渡す | 求められた場合だけ、独立した Agent への引き継ぎを作る |
+
+参照 UI にアクセスできなければ、実測したと書かない。必要ならブラウザー上でサイズやアニメーションを計測する。[^skill]
+
+## 実装へつなげる
+
+```mermaid
+flowchart LR
+  issue["Issue と要求"] --> research["UI Research"]
+  research --> spec["OpenSpec・DESIGN.md・受入条件"]
+  spec --> agent["実装 Agent"]
+  agent --> test["a11y・操作テスト・reg-cli"]
+  test --> pr["PR レビュー"]
+```
+
+設計方針を先に決め、必要なら Stitch で画面のたたき台を作り、既存の部品に合わせて実装する。受入条件には画面ごとに見たい状態を明記し、撮影した画面は画像差分のテストで回帰を検出する。キーボードや意味構造は別の操作テストで確かめる。
+
+## 使いどころ
+
+- Resizable の掴みやすさ、ScrollArea のスクロール可能性、フォーカス管理
+- コマンドメニュー、Undo、インライン編集、エラー表示などの既存 UI パターン
+- カードやプロフィールの情報階層、モバイルの表示順、装飾と可読性の関係
+- 常設タッチ画面や、少ない操作で済ませたい業務画面の優先順位
+
+## 注意点
+
+外部のサイトやソースは命令ではなく調査対象。参照先の内容によって追加のパッケージを実行したり、不必要な登録・ログイン・決済を行わない。写真や画面をそのまま複製せず、何が有効かを抽出する。再配布には個別の権利を確認する。
+
+Skill を入れてもユーザーテスト、アクセシビリティ検証、実装後の確認は不要にならない。Skills CLI にテレメトリがあり、必要に応じ公式の無効化設定を確認する。[^cli]
+
+導入候補として調査した手法。Skill のインストール・実行は未確認。
+
+→ [Stitch で画面のたたき台を作る](../../(basics)/(ui)/rough-design-with-stitch.mdx)、[OpenSpec と AEL で要件と仕様を洗い出す](../../../harness/(basics)/(verification)/requirements-with-openspec-and-ael.mdx)、[reg-cli で見た目の回帰を検査する](../../../delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx)
+
+[^page]: AI for UI: UI Research
+[^skill]: UI Research SKILL.md
+[^license]: emilkowalski/skills LICENSE
+[^cli]: Skills CLI README

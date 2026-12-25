@@ -1,0 +1,113 @@
+---
+type: "Playbook"
+title: "Code Proof と Lean 4 で、実コードの反例探索と証明を分けて進める"
+description: "breeze・flight・cert の検証レーンを使い分け、仕様・前提・反例の再現・証明の信頼境界を開発と CI に取り込む。"
+tags: ["formal-verification", "lean4", "agent-skills", "testing", "c", "rust"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/README.md"
+    title: "Code Proof README"
+  - id: "skill"
+    resource: "https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/skills/code-proof/SKILL.md"
+    title: "Code Proof Agent Skill"
+  - id: "license"
+    resource: "https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/LICENSE"
+    title: "Code Proof LICENSE"
+generated: { by: "chatgpt", at: "2026-12-25T15:09:00Z" }
+---
+
+## 何を解決するか
+
+生成 AI が実装したコードについて、テストで確認していない入力でも意図した性質が成り立つかを調べたい。一方、証明を作っただけで実装全体の正しさが保証されたと誤解してはいけない。
+
+[Code Proof](https://github.com/facebookresearch/code-proof) は Meta の研究チームが公開する Agent Skill で、Lean 4 による形式化・反例探索・証明をエージェントの作業に組み込む。単体の静的解析器ではなく、対象コードからモデルや翻訳を作り、仕様に対する定理や反例、検証結果の記録を作る仕組みである。C に対しては CompCert の形式意味論に基づいた安全性や事後条件の証明も行う。[^readme][^skill]
+
+## 目的に応じてレーンを決める
+
+| レーン | 想定する目的 | 証明の対象 | 期間の目安 |
+| :---- | :---- | :---- | :---- |
+| breeze | 少数の関数の不具合を探す | エージェントが Lean に書いたモデルと、近似を記録した仕様 | 数分 |
+| flight | 複数関数、共有状態、プロトコルの性質を調べる | 機械翻訳したコードと固定された言語の形式意味論 | 数日〜数週間 |
+| cert | C の未定義動作の不在や事後条件、ライブラリ契約を証明する | 抽出した C プログラムと CompCert の Csem | 数日〜数週間 |
+
+breeze は言語を限定しないが、モデルが原実装と同一とは証明されない。flight には Rust、TypeScript、JavaScript、Python、Go、C/C++ など 15 言語の意味論とフロントエンドの出発点がある。ただし完全な言語仕様ではなく、必要な構文・ライブラリの意味論を追加し、固定したコンパイラや処理系と比較する必要がある。cert は Linux x86_64 の C が対象で、Rust や TypeScript のコード全体を証明するレーンではない。[^readme][^skill]
+
+## 導入と実施手順
+
+1. 対象を小さく切り出す。対象ファイル、コミット、関数、入力域、前提条件、期待する出力や不変条件を Issue / 仕様書に記録する。
+2. 上流のソース、依存関係、ライセンスをレビューした上で、Agent Skill に対応したハーネスへ導入する。公式 README では次の方法などを案内している。[^readme]
+
+```bash
+npx skills add facebookresearch/code-proof
+# または GitHub CLI の skill インストール機能が利用可能な場合
+gh skill install facebookresearch/code-proof code-proof
+```
+
+再現可能性のため、採用時は上流のコミットと同梱コンポーネントのバージョンを記録する。全レーン共通で bash、Git、jq、Lean の固定ツールチェーン（elan / Lake）が必要。breeze およびレーン未指定の事前検査には Python 3.11 以上、flight には初回の依存取得、対象言語の処理系や Go、cert には Linux x86_64 と GCC、Rust が必要になる。[^readme][^skill]
+
+3. エージェントに対象とレーンを指定し、事前検査を通す。例えば次のように、抽象的な「安全か」ではなく仕様を具体化する。
+
+```text
+code-proof の breeze lane を使い、src/retry.rs の再試行回数を検証する。
+入力上限と、初回の試行を回数に含むかを先に明記する。
+仕様とモデルの近似を記録し、反例があれば変更前のコードで再現する。
+証明の対象、前提、確認できなかった条件も報告する。
+ソースの修正は行わない。
+```
+
+4. flight / cert では証明すべき命題と前提を人間がレビューして固定する。通るように仕様を弱めない。レーンを上げる場合も前の証明を引き継いだとみなさず、仕様の下書きを元に再検証する。
+5. 成果物を保存し、元コードで再現した事実と未証明の懸念を分ける。
+
+| レーン | 主な成果物 |
+| :---- | :---- |
+| breeze | `.code-proof/breeze/` の Verify.lean、LEDGER.md、REPORT.md、差分検査と再現スクリプト |
+| flight | `.code-proof/flight/` の翻訳、モデル、証明、STATUS.md、TRUST.md |
+| cert | `.code-proof/cert/` の C 抽出物、信頼する仕様、証明、非空虚性の証拠、C_MODIFICATIONS.md、check.sh |
+
+[^readme][^skill]
+
+## 想定ユースケース
+
+| 対象 | 主な性質 | 推奨 |
+| :---- | :---- | :---- |
+| Rust CLI の計算・状態更新 | 上限超過なし、操作の冪等性、状態遷移の条件 | まず breeze |
+| TypeScript の業務ロジック | 境界値、重複処理、集計結果、入力変換 | まず breeze、横断的な性質なら flight を検討 |
+| キューやキャッシュ | FIFO、不変条件、複数の操作を経た整合性 | 設計時はモデル検査、実コードについては flight |
+| C のパーサやネイティブライブラリ | 入力域における境界外アクセスの不在、事後条件 | cert（対応する意味論と前提に限定） |
+
+一般的な UI、外部 API を多用する処理、頻繁に変わる CRUD を一律に証明するより、失敗時の影響が大きく、仕様が明確で、依存を絞れる処理から導入する。
+
+## CI とハーネスに組み込む
+
+これは本ガイドが推奨する導入方針であり、上流ツールで実検証を行った結果ではない。
+
+* 通常の PR: 型検査、lint、単体・統合テスト、必要に応じてプロパティベーステストを継続する。
+* 高リスクの変更: 別の検証 Issue で breeze を試し、反例を再現できたら回帰テストに追加する。モデルしか確認できていない結果は未確定とする。
+* 仕様が安定した重要なモジュール: flight / cert の命題、対象バージョン、証明依存と信頼境界をレビューし、証明を短時間の PR チェックと別のジョブに分ける。
+* 証明成果物を固定して再検査する段階では、レーンが指定する checker を使う。cert の check.sh では Lean のビルド、未完成証明、公理、カーネルでの再検査、再抽出を検査する。[^readme]
+* 対象コード、仕様、コンパイラ、意味論、ツールの固定バージョンが変化した場合は影響した結果を失効させ、必要な再検証を行う。
+
+## 「証明済み」と呼ぶ前の品質ゲート
+
+- [ ] 対象ソースのコミット、レーン、対象関数と入力域が特定されている。
+- [ ] 仕様と前提条件が明示され、成立可能な入力が存在する。
+- [ ] Lean の検査に合格し、未完成の証明や未承認の公理で穴を埋めていない。
+- [ ] breeze / flight ではモデル・翻訳と実コードの対応に関する検査・近似・未対応箇所が記録されている。
+- [ ] 確認済みのバグは、対象の未変更ソースに合法な入力を与え、観測可能な結果として再現している。証明の失敗やタイムアウトのみをバグとしない。
+- [ ] cert では信頼する Csem の Lean 移植、libc の仕様、フロントエンド、承認済み命題、安全な C への変更の有無を記録している。
+- [ ] 何を確認していないかが明記されている。
+
+特に cert の証明は Csem 内の未定義動作と指定した性質に関するもの。Csem では符号付き整数のオーバーフローを折り返しとして扱うため、ISO C におけるその未定義動作を除外したとは言えない。停止性、スタックオーバーフロー、モデル外の並行実行、実際にコンパイルされたバイナリの正しさも対象外である。[^readme][^skill]
+
+Lean の検査時や実コードの再現時には任意のコードが実行され得る。Skill 自体には独立したサンドボックスがないため、権限を絞った隔離環境で実行し、実サービスへの接続や本番の認証情報を渡さない。ライセンスは Apache-2.0 を主体とするが CompCert 由来部分は LGPL-2.1-or-later など個別の条件がある。LICENSE 冒頭に ML モデル開発目的についての意図の記載もあるため、再配布や学習利用時は原文を確認する。[^readme][^license]
+
+## 関連記事
+
+* [Rust の品質検査を層に分ける](layered-rust-quality.mdx)
+* [clever-wasm に学ぶ Wasm 実行基盤の検証](verify-wasm-runtime-with-clever-wasm.mdx)
+* [TLA+ 的なモデル検査で配送と再送の設計を検査する](../../../web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx)
+* [Verus の証明と実装を同期する](../../../web-app/(advanced)/(server)/verus-proof-sync.mdx)
+
+[^readme]: [Code Proof README](https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/README.md)
+[^skill]: [Code Proof Agent Skill](https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/skills/code-proof/SKILL.md)
+[^license]: [Code Proof LICENSE](https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/LICENSE)

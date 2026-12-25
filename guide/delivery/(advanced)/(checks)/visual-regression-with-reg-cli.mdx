@@ -1,0 +1,95 @@
+---
+type: "Playbook"
+title: "撮影と画像差分を分け、reg-cli で見た目の回帰を検査する"
+description: "Playwright などで撮った現在の画像と承認済みの基準画像を比較し、HTML・JSON・JUnit に差分を残して、意図しない画面の変化を CI で止める。"
+tags: ["visual-regression", "reg-cli", "webassembly", "github-actions"]
+sources:
+  - id: "reg"
+    resource: "https://github.com/reg-viz/reg-cli/blob/c4e26b88392da64b4f47f889832f97fc983ed44d/README.md"
+    title: "reg-cli 0.19.0 README"
+  - id: "cli"
+    resource: "https://github.com/reg-viz/reg-cli/blob/c4e26b88392da64b4f47f889832f97fc983ed44d/src/cli.ts"
+    title: "reg-cli 0.19.0 CLI 実装"
+  - id: "suit"
+    resource: "https://github.com/reg-viz/reg-suit/blob/5c09c8eb1e356d7e8145e5850e6de17b2b25a5a0/README.md"
+    title: "reg-suit README"
+  - id: "pw"
+    resource: "https://playwright.dev/docs/test-snapshots"
+    title: "Playwright Visual comparisons"
+generated: { by: "chatgpt", at: "2026-12-25T14:59:00Z" }
+---
+
+## 何を解決するか
+
+型検査や E2E テストが通っていても、色、余白、折り返し、ライトとダークの切り替えは壊れうる。変更前後の画面の画像を残しておき、意図しない見た目の変化を検査で止める。
+
+[reg-cli](https://github.com/reg-viz/reg-cli) は、撮影済みの画像を比較して差分を出す Visual Regression Testing（VRT）の CLI。0.19.0（2026 年 12 月 17 日）は画像比較を Rust からコンパイルした Wasm へ移し、WASI threads と Rayon を使う。ホストは Node.js 20 以降で、利用者側で Rust をビルドする必要はない。MIT ライセンスで公開されている。[^reg]
+
+撮影は行わない。撮影済みの画像を受け取るため、ブラウザー以外の PDF や SVG を同じ方法で比較できる。
+
+## どう使うか
+
+```mermaid
+flowchart LR
+  shot["Playwright などで撮影"] --> actual["actual/"]
+  base["レビュー済みの基準"] --> expected["expected/"]
+  actual --> diff["reg-cli"]
+  expected --> diff
+  diff --> out["diff/・HTML・JSON・JUnit"]
+  out --> review["人が差分を確認"]
+  review -->|意図した変更だけ| base
+```
+
+基準と実際の画像は、同じ名前・同じ撮影条件で揃える。比較部分だけを切り出した例。
+
+```sh
+npm install -D reg-cli@0.19.0
+mkdir -p visual/diff
+npx reg-cli visual/actual visual/expected visual/diff \
+  -R visual/report.html \
+  -J visual/reg.json \
+  --junit visual/junit.xml \
+  -E
+```
+
+| オプション | 使い分け |
+| :---- | :---- |
+| `-R`、`-J`、`--junit` | それぞれ HTML、JSON、JUnit XML の保存先 |
+| `-E` | 画像が増えたり消えたりした場合も失敗にする |
+| `-M` | ピクセル単位の色差を許す閾値 |
+| `-T`、`-S` | 差分ピクセルの割合、または個数。個数が優先 |
+| `-A` | アンチエイリアスの違いを許容 |
+| `-U` | 基準画像を更新する。通常の CI では使わない |
+
+差分は終了コード 1 になる。画像の追加・削除も見逃さないため `-E` を付け、`-I`（差分エラーを無視）は品質ゲートでは使わない。[^cli]
+
+## CI とエージェントで使う
+
+1. ブラウザー、OS、フォント、DPR、ビューポート、データを固定して撮影する
+2. main の承認済み基準画像と比較し、成功時も失敗時も差分画像とレポートを Artifact に置く
+3. エージェントには終了コード、JSON、差分画像を返し、許可済みの実装修正だけをさせる
+4. 意図した変更はレビューしてから基準画像を更新する。Agent の自己判断で基準を上書きしない
+
+Playwright で撮影も比較も完結するなら `toHaveScreenshot()` のほうが道具が少ない。[^pw] 複数の撮影手段から得た画像をまとめて検査するなら reg-cli、さらに Git の履歴から基準を選び、外部ストレージへ画像を置き、PR に知らせる必要があれば reg-suit を検討する。[^suit]
+
+## 使いどころ
+
+- UI コンポーネントの通常・hover・focus・disabled、ライト／ダーク
+- ブレークポイントによるレイアウトと文字の折り返し
+- SVG カードの生成結果や、印刷用 PDF を画像化した組版結果
+- デザイントークンと共通 CSS を変更したときの広い影響
+
+## 注意点
+
+ランダムな粒子や泡は seed と時刻を固定して比較し、動画や操作は別テストで確認する。誤検出を消すために大きな閾値を最初から設定せず、意図的に崩した例でも失敗するか確認する。画像が一致しても、キーボード操作、アクセシビリティ、機能までは保証されない。
+
+0.19.0 の README では、旧 JS 版との比較で 4K 画像 1 枚の例が 1.89 秒から 0.66 秒になったと記載している（Apple Silicon、Node 20.19.0）。計測は開発元の例で、他環境の速度を保証しない。Windows の WASI パス処理の制約も確認する。[^reg]
+
+導入候補として調査した手法で、上記のコマンドの実行と各リポジトリへの適用は未確認。
+
+→ [UI Research で画面の設計を決める](../../../web-app/(advanced)/(ui)/research-ui-before-implementation.mdx)、[ジョブを差分で間引き、必須チェックを集約する](../../(basics)/(checks)/aggregate-required-check.mdx)
+
+[^reg]: reg-cli 0.19.0 README
+[^cli]: reg-cli 0.19.0 CLI 実装
+[^suit]: reg-suit README
+[^pw]: Playwright Visual comparisons

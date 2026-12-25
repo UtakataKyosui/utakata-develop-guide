@@ -1,0 +1,100 @@
+---
+type: "Playbook"
+title: "Dylint で Rust のプロジェクト独自の決まりを検査する"
+description: "Clippy では足りない禁止 API や層の依存などを独自 lint にし、nightly とライブラリを固定して、違反を CI で検出する。"
+tags: ["rust", "lint", "dylint", "ci", "agent"]
+sources:
+  - id: "dylint"
+    resource: "https://github.com/trailofbits/dylint/blob/5c86a60bf7387a3ec755837029c591815169ecd1/README.md"
+    title: "Dylint v6.7.0 README"
+  - id: "works"
+    resource: "https://github.com/trailofbits/dylint/blob/5c86a60bf7387a3ec755837029c591815169ecd1/docs/how_dylint_works.md"
+    title: "How Dylint works"
+  - id: "changes"
+    resource: "https://github.com/trailofbits/dylint/blob/5c86a60bf7387a3ec755837029c591815169ecd1/CHANGELOG.md"
+    title: "Dylint changelog"
+  - id: "rustc"
+    resource: "https://doc.rust-lang.org/beta/unstable-book/language-features/rustc-private.html"
+    title: "The Rust Unstable Book: rustc_private"
+generated: { by: "chatgpt", at: "2026-12-25T14:59:00Z" }
+---
+
+## 何を解決するか
+
+「層をまたいで DB にアクセスしない」「CLI の標準出力に決めた形式以外を出さない」など、プロジェクトに固有の決まりは Clippy や人向けの文章だけでは強制しづらい。
+
+[Dylint](https://github.com/trailofbits/dylint) は Trail of Bits の Rust lint 基盤。独自 lint を動的ライブラリとして読み込み、Clippy 本体を fork せずコンパイラの型・名前解決・HIR などの情報を使える。MIT OR Apache-2.0、調査時点（2026 年 12 月）の版は 6.7.0。[^dylint][^works]
+
+## どう使うか
+
+| 部品 | 役割 |
+| :---- | :---- |
+| `cargo-dylint` | 検査ライブラリとドライバを探して解析を行う |
+| `dylint-link` | 対応するツールチェーン名を含む動的ライブラリを作る |
+| `dylint_linting` | lint の登録やコンパイラ情報を用いた検査を支える |
+| `dylint_testing` | lint の診断と誤検出をテストする |
+
+まず小さいサンプルで試す。公式のサンプルを実行する場合も、取得するコードの監査を先に行う。
+
+```sh
+cargo install --locked cargo-dylint@6.7.0 dylint-link@6.7.0
+cargo dylint --git https://github.com/trailofbits/dylint \
+  --tag v6.7.0 --pattern examples/general
+
+# 独自の lint ライブラリの雛形を作る
+cargo dylint new project_lints
+cd project_lints
+cargo build
+cargo dylint list --path .
+```
+
+継続利用するワークスペースの `Cargo.toml` または `dylint.toml` で、監査したライブラリを指定する。例えば公式サンプルをコミットで固定する書き方は次のとおり。[^dylint]
+
+```toml
+[workspace.metadata.dylint]
+libraries = [
+  { git = "https://github.com/trailofbits/dylint", rev = "5c86a60bf7387a3ec755837029c591815169ecd1", pattern = "examples/general" },
+]
+```
+
+通常のアプリの stable ビルドとは分け、Lint の `rust-toolchain.toml` に必要な nightly、`rustc-dev` などを固定する。Dylint はコンパイラ内部 API に依存し、そのまま stable Rust の任意の版を検査できるわけではない。[^works][^rustc]
+
+## CI では空振りを成功にしない
+
+fmt、Clippy、通常のテストは置き換えない。独自 lint をそれらの後段に足す。
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+RUSTFLAGS="-D warnings" cargo dylint --all --fail-on-no-libraries -- \
+  --workspace --all-targets --message-format=json
+```
+
+`--fail-on-no-libraries` は検査するライブラリがないときに失敗させるオプション。[^changes] Rust の警告をエラーにし、エージェントには JSON 診断を返す。ツールチェーンとライブラリの版でキャッシュを分け、重い初回ビルドの費用を測る。
+
+意図して違反させたコードに期待した診断が出るか、正しいコードを誤検出しないかを UI テストにする。feature、target、マクロの差も確認する。
+
+## 使いどころ
+
+- domain 層から HTTP・DB 層への禁止された依存を検出する
+- CLI の stdout、終了コード、型付きエラーの取り扱いの決まりを検査する
+- 並列テストで共有状態を書き換える呼び出しを見つける
+- エージェントの同じ失敗を、文章で注意するだけでなく再発時に失敗する lint に変える
+
+Clippy で既に検査できるものはそちらで行い、1〜3 件の独自ルールから始める。
+
+## 注意点
+
+コンパイラ内部の変更に追従する必要があるので、通常の stable CI とは独立した検査にし、nightly の更新は専用の PR とする。Lint は形式検証や動的テストの代替ではない。
+
+動的ライブラリはホスト上で実行されるネイティブコードである。信頼できない検査ライブラリを秘密情報のある CI で読み込まない。外部ソースは監査済みの SHA に固定し、隔離環境と最小権限を用いる。
+
+導入候補として調査した手法で、上のコマンドは未実行。
+
+→ [Rust の検査を費用で分ける](layered-rust-quality.mdx)、[終了コードとエラーコードを決める](../../../cli/(basics)/structured-errors-and-exit-codes.mdx)
+
+[^dylint]: Dylint v6.7.0 README
+[^works]: How Dylint works
+[^changes]: Dylint changelog
+[^rustc]: The Rust Unstable Book: rustc_private

@@ -6,5 +6,9 @@ export default defineMeta({
   pages: [
     "reuse-successful-checks",
     "layered-rust-quality",
+    "custom-rust-lints-with-dylint",
+    "visual-regression-with-reg-cli",
+    "verify-wasm-runtime-with-clever-wasm",
+    "verify-code-with-code-proof",
   ],
 });
