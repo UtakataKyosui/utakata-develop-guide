@@ -1,0 +1,55 @@
+---
+type: "Reference"
+title: "invoke の失敗を種類ごとの型に分け、確信のないものは unknown にする"
+description: "tauri-invoke-binding は invoke の例外を判別可能な型に変え、Rust のエラーと通信層の失敗を分け、根拠の弱い判定を区別して書いている。"
+tags: ["tauri", "typescript", "error-handling", "library"]
+sources:
+  - id: "err"
+    resource: "https://github.com/UtakataKyosui/tauri-invoke-binding/blob/2524afaa9b05167df66a29819066d60f8eb717d4/packages/core/src/transport-error.ts"
+    title: "tauri-invoke-binding: TransportError"
+  - id: "cls"
+    resource: "https://github.com/UtakataKyosui/tauri-invoke-binding/blob/2524afaa9b05167df66a29819066d60f8eb717d4/packages/core/src/classify.ts"
+    title: "tauri-invoke-binding: 失敗の分類"
+  - id: "res"
+    resource: "https://github.com/UtakataKyosui/tauri-invoke-binding/blob/2524afaa9b05167df66a29819066d60f8eb717d4/packages/core/src/result.ts"
+    title: "tauri-invoke-binding: Result の形"
+  - id: "pipe"
+    resource: "https://github.com/UtakataKyosui/tauri-invoke-binding/blob/2524afaa9b05167df66a29819066d60f8eb717d4/packages/core/src/middleware/pipeline.ts"
+    title: "tauri-invoke-binding: ミドルウェアの合成"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+`invoke` が失敗したとき、呼ぶ側に届くのは型のない値である。Rust のコマンドが返した `Err` なのか、引数の変換やコマンド名の間違いなのかを、メッセージの文字列から推し量ることになる。
+
+## どうやっているか
+
+失敗を `kind` で判別できる型にする（一部の種類だけを抜粋）[^err]。
+
+```ts
+export type TransportError =
+  | { kind: 'deserialization'; command: string; message: string }
+  | { kind: 'permission-denied'; message: string }
+  | { kind: 'timeout'; command: string; ms: number }
+  | { kind: 'not-in-tauri' }
+  | { kind: 'unknown'; cause: unknown }
+
+export type SafeError<Err> = { kind: 'command'; value: Err } | TransportError
+```
+
+判定の根拠も種類ごとに違う。引数の変換の失敗は、Tauri のソースで文言を確かめた正規表現を使う。コマンドが見つからない、許可がない、panic の 3 つは推定なので、信頼度が低いとコメントに明記してある。どれにも合わなければ、元の値を残して `unknown` にする[^cls]。間違った種類を返すより、分からないと伝えるほうがよいという考え方である[^err]。
+
+`Result` の形は、`tauri-specta` が生成するものと同じにしてある。1 つのアプリに 2 種類の `Result` が混ざらないようにするためである[^res]。
+
+タイムアウト、再試行、重複呼び出しの統合はミドルウェアで足す。`[A, B, C]` と並べると `A(B(C(base)))` の順に包まれる[^pipe]。
+
+## 注意点
+
+- 中断やタイムアウトで止まるのは、TypeScript 側の待ち時間だけである。Rust の処理は最後まで動く[^pipe]。保存や送信のコマンドを再試行すると、二重に実行されることがある。
+- 文言に頼る判定は、Tauri の更新で外れることがある。コメントには 2026-07-30 時点の `dev` ブランチで確かめたとある[^cls]。
+
+[^err]: tauri-invoke-binding: TransportError
+[^cls]: tauri-invoke-binding: 失敗の分類
+[^res]: tauri-invoke-binding: Result の形
+[^pipe]: tauri-invoke-binding: ミドルウェアの合成

@@ -1,0 +1,43 @@
+---
+type: "Playbook"
+title: "フレームワークのエラー応答をミドルウェアで RFC 9457 にそろえる"
+description: "Loco が返すエラー本文は差し替えられないため、ルーター全体を 1 つのミドルウェアで包み、/api/ 以下の 4xx と 5xx を application/problem+json に変換する。"
+tags: ["rust", "axum", "loco", "http", "error-handling"]
+sources:
+  - id: "mw"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/src/initializers/problem_details.rs#L1-L100"
+    title: "loco-wardrowbe: problem_details ミドルウェア"
+  - id: "map"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/src/initializers/problem_details.rs#L108-L190"
+    title: "loco-wardrowbe: エラー本文の変換"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+エラー応答を作るのはハンドラーだけではない。JWT や `Json` の extractor、ルーター（404 と 405）も返すので、ハンドラー側で形をそろえても漏れる。Loco は本文を自前の形（`error`、`description`、`errors`）で作り、変更する口を用意していない。
+
+## どうやっているか
+
+Loco の `Initializer` の `after_routes` で、ルーター全体に `from_fn` のミドルウェアをかける。誰が作った応答でもここを通るので、変換は 1 か所で済む[^mw]。ハンドラーはこれまでどおり `loco_rs::Error` を返す。
+
+```rust
+async fn after_routes(&self, router: AxumRouter, _ctx: &AppContext) -> Result<AxumRouter> {
+    Ok(router.layer(from_fn(problem_details)))
+}
+```
+
+変換のときに、次の調整もまとめて行う[^mw][^map]。
+
+- 入力検証の失敗は、Loco の 400 を 422 に直す。本文の形は正しく、内容だけが処理できないため
+- 5xx の `detail` は固定文にし、内部の情報を出さない。代わりに `x-request-id` を `instance` に入れて、ログから探せるようにする
+- 401 に `WWW-Authenticate` を付ける。トークンが送られていないときは `error` を付けず、拒否したときだけ `invalid_token` を付ける
+- `/api/auth/` の応答には `Cache-Control: no-store` を付ける
+
+## 注意点
+
+- 対象を `/api/` で始まるパスに絞っている。絞らないと、SPA の画面や API リファレンスのエラーページまで JSON になる。
+- 本文を読み直すので、読み込む大きさに 64 KiB の上限を付けている。超えた本文は空として扱われる[^map]。
+
+[^mw]: loco-wardrowbe: problem_details ミドルウェア
+[^map]: loco-wardrowbe: エラー本文の変換

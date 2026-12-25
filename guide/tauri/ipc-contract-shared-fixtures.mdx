@@ -1,0 +1,56 @@
+---
+type: "Playbook"
+title: "同じ JSON を Rust と TypeScript のテストで読み、IPC の形をそろえる"
+description: "IPC の要求・応答・イベント・エラーを JSON の fixture にし、Rust の DTO と TypeScript の型の両方のテストで読んで、ずれを検出する。"
+tags: ["tauri", "testing", "contract-test", "ipc"]
+sources:
+  - id: "rust"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/tests/ipc_contract.rs"
+    title: "voice-compass: Rust 側の契約テスト"
+  - id: "ts"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src/ipc/contract.test.ts"
+    title: "voice-compass: TypeScript 側の契約テスト"
+  - id: "fix"
+    resource: "https://github.com/UtakataKyosui/voice-compass/tree/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/tests/fixtures/ipc"
+    title: "voice-compass: 共有する fixture"
+  - id: "lib"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/src-tauri/src/lib.rs#L30-L60"
+    title: "voice-compass: コマンドの登録"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+型を生成する方法では、値の範囲やエラーコードまでは確かめられない。voice-compass では TypeScript の型を手で書き、Rust と食い違わないことをテストで守っている。
+
+## どうやっているか
+
+`src-tauri/tests/fixtures/ipc/` に、要求、応答、イベント、エラーの JSON を置く[^fix]。要求には正しい例と間違った例があり、間違った例には期待するエラーコードを付ける。
+
+Rust のテストは全部の要求を DTO で読み、受理されるか、決めたコードで拒否されるかを確かめる[^rust]。
+
+```rust
+#[test]
+fn every_request_fixture_is_accepted_or_rejected_with_its_code() {
+    for case in cases() {
+        let code = validate(&case.command, case.request)
+            .err()
+            .map_or(Value::Null, |error| json!(error.code));
+        assert_eq!(code, case.error, "{} {}", case.command, case.name);
+    }
+}
+```
+
+TypeScript のテストは同じファイルを `import` し、型を付けて書いた値と比べる。値の形は `tsc` が検査するので、Rust の形と TypeScript の型がつながる[^ts]。
+
+コマンドの登録漏れは、Tauri の mock runtime で調べる。`register_commands` を本番とテストの両方で使うため、WebView を開かずに実際の登録内容を確かめられる[^lib][^rust]。
+
+## 注意点
+
+- fixture に書いていないフィールドや境界値は守られない。コマンドを増やしたら例も足す。
+- 形だけを合わせたいなら、[bindings の生成](generated-bindings-drift-check.mdx)のほうが手間が少ない。値の検証とエラーコードまで契約にしたいときに、この方法が合う。
+
+[^rust]: voice-compass: Rust 側の契約テスト
+[^ts]: voice-compass: TypeScript 側の契約テスト
+[^fix]: voice-compass: 共有する fixture
+[^lib]: voice-compass: コマンドの登録

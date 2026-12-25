@@ -1,0 +1,67 @@
+---
+type: "Playbook"
+title: "gh 拡張を、タグの push だけで各 OS 向けに配布する"
+description: "Go の拡張は cli/gh-extension-precompile に任せ、それ以外の言語では gh が探す名前のバイナリをリリースに添付する。"
+tags: ["cli", "gh-extension", "github-actions", "release"]
+sources:
+  - id: "pj"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/.github/workflows/release.yml"
+    title: "gh-pj-synker: gh-pj-synker のリリース"
+  - id: "pr"
+    resource: "https://github.com/UtakataKyosui/gh-pr-time/blob/c8a545b2741e093075b6f0f23aeef82b37a622b1/.github/workflows/release.yml"
+    title: "gh-pr-time: gh-pr-time のリリース"
+  - id: "rust"
+    resource: "https://github.com/UtakataKyosui/gh-issue-graph/blob/8ad118e2d1d6c3fd9d4271512373982ebff87966/.github/workflows/release.yml"
+    title: "gh-issue-graph: Rust の拡張のリリース"
+  - id: "bun"
+    resource: "https://github.com/UtakataKyosui/gh-local-repo-cleaner/blob/5e2c9a7552987b5c076c9d1780370cba8765db9a/.github/workflows/release.yml"
+    title: "gh-local-repo-cleaner: Bun の拡張のリリース"
+  - id: "rel"
+    resource: "https://github.com/UtakataKyosui/gh-review-post/blob/0a65c937a4bb9857d5fa167176111c6a4bf73b2d/.goreleaser.yml"
+    title: "gh-review-post: GoReleaser の設定"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+`gh extension install` で入れる拡張は、利用者の環境に Go や Rust がなくても動くように、ビルド済みのバイナリを配る。このとき、リリースに添付するファイルの名前が gh の決まりに合っていないと、gh は対象のファイルを見つけられない。
+
+## どうやっているか
+
+Go の拡張では、公式の `cli/gh-extension-precompile` に任せる。gh-pj-synker は、先にテストを通し、成果物の証明書（attestation）も付けている（抜粋）[^pj]。
+
+```yaml
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    needs: test
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cli/gh-extension-precompile@v2
+        with:
+          go_version_file: go.mod
+          generate_attestations: true
+```
+
+同じ Action は gh-pr-time、gh-my-task、gh-code-review、gh-otel-harness でも使っている[^pr]。
+
+Go 以外では、自分でファイル名をそろえる。Rust の gh-issue-graph は OS ごとのマトリクスでビルドし、`gh-issue-graph-darwin-arm64` のような名前に変えて添付する[^rust]。Bun で作った gh-local-repo-cleaner は、`gh-<名前>-<os>-<arch>` の生のバイナリだけを公開し、`SHA256SUMS` を付ける。gh は圧縮ファイルを展開しないので、`.tar.gz` は除くとコメントにある[^bun]。
+
+## 注意点
+
+- GoReleaser の既定のように圧縮ファイルで配ると、上の決まりに合わない。gh-review-post の設定は、非 Windows では形式を指定せず、名前も `_` で区切っている[^rel]。そのままでは `gh extension install` で入らない可能性がある（推測。インストールは試していない）。
+- リポジトリ名は `gh-` で始める必要がある。
+- Windows 向けのファイルには `.exe` を付ける[^rust]。
+
+[^pj]: gh-pj-synker: gh-pj-synker のリリース
+[^pr]: gh-pr-time: gh-pr-time のリリース
+[^rust]: gh-issue-graph: Rust の拡張のリリース
+[^bun]: gh-local-repo-cleaner: Bun の拡張のリリース
+[^rel]: gh-review-post: GoReleaser の設定

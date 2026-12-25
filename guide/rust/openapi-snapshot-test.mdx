@@ -1,0 +1,67 @@
+---
+type: "Playbook"
+title: "OpenAPI のスナップショットをコミットし、テストで古さを検出する"
+description: "ハンドラーから生成した OpenAPI をリポジトリに置き、コードと食い違ったら通常のテストを失敗させて、フロントの生成コードが古くなるのを防ぐ。"
+tags: ["rust", "loco", "openapi", "orval", "codegen"]
+sources:
+  - id: "export"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/src/tasks/openapi_export.rs"
+    title: "loco-wardrowbe: openapi:export タスク"
+  - id: "test"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/tests/requests/openapi.rs#L28-L38"
+    title: "loco-wardrowbe: 仕様の一致テスト"
+  - id: "orval"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/frontend/orval.config.ts"
+    title: "loco-wardrowbe: Orval の設定"
+  - id: "init"
+    resource: "https://github.com/UtakataKyosui/loco-wardrowbe/blob/64f3ec58d1dfcb734d864ca7d55949ba455fce30/src/initializers/openapi.rs"
+    title: "loco-wardrowbe: OpenAPI の initializer"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+フロントの API クライアントを OpenAPI から生成するとき、入力をサーバーの URL にすると、生成のたびにサーバーと DB を起動しなければならない。ファイルにすれば起動は要らないが、ハンドラーを変えたあとの書き出し忘れに気づけない。loco-wardrowbe では仕様をファイルとしてコミットし、書き出し忘れをテストで見つける。
+
+## どうやっているか
+
+仕様の正本は、`utoipa` のマクロを付けたハンドラーと DTO である。Loco のタスク `openapi:export` が、サーバーを起動せずに `openapi/openapi.yaml` を書き出す[^export]。
+
+```sh
+cargo loco task openapi:export
+```
+
+テストでは、コミット済みのファイルとその場で生成した仕様を文字列で比べる[^test]。失敗時のメッセージに直し方のコマンドを入れてあるので、CI のログだけを見て直せる。
+
+```rust
+#[test]
+fn committed_spec_is_up_to_date() {
+    let committed = std::fs::read_to_string(SPEC_PATH).expect("openapi/openapi.yaml is missing");
+    let generated = ApiDoc::openapi().to_yaml().expect("spec serializes");
+    assert_eq!(
+        committed, generated,
+        "openapi/openapi.yaml is stale; run `cargo loco task openapi:export`"
+    );
+}
+```
+
+Orval はこの YAML を読み、fetch クライアントと Zod スキーマを生成する。`runtimeValidation` を有効にして、応答も実行時に検証する[^orval]。
+
+```mermaid
+flowchart LR
+  H["ハンドラーと DTO（utoipa）"] --> E["openapi:export"]
+  E --> Y["openapi/openapi.yaml（コミットする）"]
+  Y --> O["Orval"] --> C["fetch クライアントと Zod"]
+  H -. "一致テスト" .- Y
+```
+
+## 注意点
+
+- 仕様に載るのは `ApiDoc` の `paths(...)` に並べたハンドラーだけである[^init]。並べ忘れたハンドラーは、このテストでは見つからない。
+- テストが守るのは Rust から YAML までで、YAML から生成した TypeScript の古さは別に確かめる必要がある。
+- API リファレンスの画面（Scalar）と仕様の配信は、本番環境では登録しない作りになっている[^init]。
+
+[^export]: loco-wardrowbe: openapi:export タスク
+[^test]: loco-wardrowbe: 仕様の一致テスト
+[^orval]: loco-wardrowbe: Orval の設定
+[^init]: loco-wardrowbe: OpenAPI の initializer

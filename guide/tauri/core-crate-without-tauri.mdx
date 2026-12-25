@@ -1,0 +1,56 @@
+---
+type: "Playbook"
+title: "ロジックを Tauri に依存しないクレートに分け、コマンドは薄くする"
+description: "ドメインの処理を Tauri 非依存のクレートに置き、コマンドは State の取り出しと呼び出しだけにして、ウィンドウなしでテストできるようにする。"
+tags: ["tauri", "rust", "architecture", "workspace", "testing"]
+sources:
+  - id: "core"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/crates/core/Cargo.toml"
+    title: "tauri-app-template: core クレートの依存"
+  - id: "cmd"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/src-tauri/src/commands/notes.rs"
+    title: "tauri-app-template: 薄いコマンド"
+  - id: "scaffold"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/scripts/scaffold-feature.ts"
+    title: "tauri-app-template: 機能追加のスクリプト"
+  - id: "vc"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/Cargo.toml#L1-L34"
+    title: "voice-compass: workspace の構成"
+  - id: "sym"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/src-tauri/src/bin/symlinker-cli.rs"
+    title: "symbolinker: CLI の入口"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+処理をコマンド関数に直接書くと、テストに Tauri の実行環境が要り、Linux の CI では WebView のライブラリまで必要になる。同じ処理を CLI から呼ぶこともできない。
+
+## どうやっているか
+
+tauri-app-template は `crates/core` にドメインの処理と DB を置き、`tauri` への依存を加えないと `Cargo.toml` のコメントで決めている[^core]。コマンド側に残るのは呼び出しだけになる[^cmd]。
+
+```rust
+#[tauri::command]
+#[specta::specta]
+pub async fn list_notes(pool: State<'_, SqlitePool>) -> AppResult<Vec<Note>> {
+    Ok(app_core::domain::notes::list(&pool).await?)
+}
+```
+
+新しい機能は `pnpm scaffold:feature <name>` で作る。core のドメインのファイル、失敗するテスト、コマンドの雛形が出てくるので、最初からこの分け方で書き始められる[^scaffold]。
+
+voice-compass はさらに細かく、音声処理、入出力、プリセットなどを 12 のクレートに分けている。`default-members` から Tauri アプリを外してあり、`cargo test` だけなら Tauri アプリはビルドされない。アプリも含めるときは `--workspace` を付ける[^vc]。
+
+分けておくと、GUI 以外の入口も足しやすい。voice-compass には `voice-compass-cli` があり、symbolinker は同じライブラリから CLI のバイナリも作っている[^vc][^sym]。symbolinker はクレートを分けず、モジュールで分ける形である。
+
+## 注意点
+
+- パッケージ名を `core` にすると、標準ライブラリの `core` とぶつかって `#[tokio::test]` などのマクロが壊れる。テンプレートではディレクトリ名は `crates/core` のまま、パッケージ名を `app-core` にしている[^core]。
+- TypeScript の型を生成するため、`specta` には core からも依存している。Tauri には依存しないライブラリなので、決まりには反しないという判断がコメントにある[^core]。
+
+[^core]: tauri-app-template: core クレートの依存
+[^cmd]: tauri-app-template: 薄いコマンド
+[^scaffold]: tauri-app-template: 機能追加のスクリプト
+[^vc]: voice-compass: workspace の構成
+[^sym]: symbolinker: CLI の入口

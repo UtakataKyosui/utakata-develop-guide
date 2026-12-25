@@ -1,0 +1,51 @@
+---
+type: "Playbook"
+title: "空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする"
+description: "Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。"
+tags: ["rust", "docker", "vercel", "build-cache"]
+sources:
+  - id: "dockerfile"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/Dockerfile.vercel#L11-L53"
+    title: "vercel-container-rust-backend-server: Dockerfile.vercel"
+  - id: "preview"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/.github/workflows/vercel-preview.yml"
+    title: "vercel-container-rust-backend-server: プレビューのワークフロー"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+`COPY . .` のあとに `cargo build` を実行すると、1 行の変更でも層のキャッシュが無効になり、依存クレートを全部コンパイルし直すことになる。
+
+## どうやっているか
+
+`Cargo.toml` と `Cargo.lock` だけを先にコピーし、空の `lib.rs`、`main.rs`、`build.rs` を置いて依存をビルドする。本物のソースはそのあとにコピーする（`cargo fetch` のキャッシュ処理を省いた要約）[^dockerfile]。
+
+```dockerfile
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src \
+    && touch src/lib.rs \
+    && printf 'fn main() {}\n' | tee build.rs > src/main.rs \
+    && cargo fetch --locked
+
+RUN cargo build --release --frozen \
+    && cargo clean --release --package vercel-container-rust-backend-server
+
+COPY build.rs ./
+COPY src/ src/
+COPY database/ database/
+RUN cargo build --release --frozen
+```
+
+途中の `cargo clean --package` では、空のソースから作った自分のパッケージの成果物だけを消し、依存の成果物は残す。フロントのビルドは別のステージに分け、最終イメージの `debian:trixie-slim` にはバイナリと静的ファイル、CA 証明書だけを入れる。実行ユーザーは UID 10001 で、root ではない[^dockerfile]。
+
+GitHub Actions では Buildx の `type=gha,mode=max` で途中の層まで保存する。PR ではビルドしたイメージをその場で起動し、`/up` と `/api/version` を確かめる[^preview]。
+
+## 注意点
+
+- 依存を変えると、この層は作り直しになる。その場合もダウンロードを減らせるように、crate のアーカイブを `--mount=type=cache` に残している。
+- 自分のクレートが増えたら、空のソースも増やす必要がある。workspace 構成では手順がもっと長くなる。
+- 本番向けは `Dockerfile.vercel`、開発用は `Dockerfile` とファイルを分けてある。速度の改善幅は測っていない。
+
+[^dockerfile]: vercel-container-rust-backend-server: Dockerfile.vercel
+[^preview]: vercel-container-rust-backend-server: プレビューのワークフロー

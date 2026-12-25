@@ -1,0 +1,55 @@
+---
+type: "Playbook"
+title: "Protobuf の生成型をアダプターに閉じ込め、復号と同時に検証する"
+description: "生成型を 1 つのモジュールの外へ出さず、受け取ったバイト列を検証済みのドメイン型に変えてから渡す。"
+tags: ["rust", "protobuf", "architecture", "validation"]
+sources:
+  - id: "adapter"
+    resource: "https://github.com/UtakataKyosui/Rust-ProtoBuf-Try/blob/457d8235603508bbe69837dad59e2694adba5454/apps/server/src/adapter.rs#L1-L104"
+    title: "Rust-ProtoBuf-Try: Protocol Adapter"
+  - id: "build"
+    resource: "https://github.com/UtakataKyosui/Rust-ProtoBuf-Try/blob/457d8235603508bbe69837dad59e2694adba5454/apps/server/build.rs"
+    title: "Rust-ProtoBuf-Try: Rust 側の生成"
+  - id: "ts"
+    resource: "https://github.com/UtakataKyosui/Rust-ProtoBuf-Try/blob/457d8235603508bbe69837dad59e2694adba5454/packages/protocol-ts/package.json"
+    title: "Rust-ProtoBuf-Try: TypeScript 側の生成"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+Protobuf の生成型は、値がないことも文字数の超過も許す。その型をサーバーの奥まで渡すと、検証済みかどうかが型から分からず、確認があちこちに散らばる。Rust-ProtoBuf-Try の WebSocket チャットでは、生成型を扱う場所を `adapter.rs` だけにしている。
+
+## どうやっているか
+
+受信したバイト列は `decode_client` でドメイン型に変える。戻り値の `ClientMessage` を持っていれば、空文字と文字数の検証は済んでいる[^adapter]。
+
+```rust
+pub fn decode_client(bytes: &[u8]) -> Result<ClientMessage, ProtocolError> {
+    let envelope = ClientEnvelope::parse(bytes).map_err(|_| {
+        ProtocolError::new(ErrorCode::MalformedMessage, "メッセージを Protobuf として解釈できません")
+    })?;
+    match envelope.payload() {
+        client_envelope::PayloadOneof::Join(join) => Ok(ClientMessage::Join {
+            nickname: validate_nickname(&join.nickname().to_string())?,
+        }),
+        client_envelope::PayloadOneof::SendChat(chat) => Ok(ClientMessage::SendChat {
+            content: validate_content(&chat.content().to_string())?,
+        }),
+        _ => Err(ProtocolError::new(ErrorCode::MalformedMessage, "payload がありません")),
+    }
+}
+```
+
+送信は逆向きに、ドメイン型の `ServerEvent` を `encode_server` でバイト列にする。エラーには `malformed_message` や `lagged` のような機械可読なコードを付けて返す[^adapter]。
+
+`.proto` はリポジトリの直下に 1 つだけ置く。Rust は `build.rs` から、TypeScript は `buf generate` から同じファイルを読む[^build][^ts]。
+
+## 注意点
+
+- 文字数は `chars().count()`、つまり Unicode scalar value で数えている。ブラウザーの `String.length` は UTF-16 の単位なので、絵文字を含むと入力欄の上限と食い違う。
+- 生成型とドメイン型の対応を手で書くため、メッセージの種類を増やすとアダプターも必ず直すことになる。
+
+[^adapter]: Rust-ProtoBuf-Try: Protocol Adapter
+[^build]: Rust-ProtoBuf-Try: Rust 側の生成
+[^ts]: Rust-ProtoBuf-Try: TypeScript 側の生成

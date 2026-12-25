@@ -1,0 +1,59 @@
+---
+type: "Playbook"
+title: "git を子プロセスで呼ぶときに、環境・時間・出力量を縛る"
+description: "継承した GIT_ 変数、認証の入力待ち、終わらない処理、大きすぎる出力を 1 つの実行関数でまとめて防ぐ。"
+tags: ["cli", "typescript", "bun", "git", "security"]
+sources:
+  - id: "cmd"
+    resource: "https://github.com/UtakataKyosui/gh-local-repo-cleaner/blob/5e2c9a7552987b5c076c9d1780370cba8765db9a/src/executil/command.ts"
+    title: "gh-local-repo-cleaner: CommandRunner"
+  - id: "ver"
+    resource: "https://github.com/UtakataKyosui/gh-local-repo-cleaner/blob/5e2c9a7552987b5c076c9d1780370cba8765db9a/src/core/verification.ts"
+    title: "gh-local-repo-cleaner: リモートとの照合"
+  - id: "jj"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/jj.rs#L6-L22"
+    title: "ryoiki: jj の実行"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+多数のリポジトリを順に調べるツールから `git` を呼ぶと、1 か所の認証待ちで全体が止まる。`GIT_DIR` などの環境変数を引き継ぐと、指定したのとは別のリポジトリを読むこともある。gh-local-repo-cleaner は調べた結果を基にディレクトリを退避するので、読み間違いは特に困る。
+
+## どうやっているか
+
+外部コマンドの実行を `CommandRunner` に集め、次の環境で動かす（抜粋）[^cmd]。
+
+```ts
+env: {
+	...env,
+	GIT_TERMINAL_PROMPT: "0",
+	GIT_ASKPASS: "/usr/bin/false",
+	SSH_ASKPASS: "/usr/bin/false",
+	GIT_SSH_COMMAND: `${env.GIT_SSH_COMMAND ?? "ssh"} -oBatchMode=yes`,
+	GIT_ALLOW_PROTOCOL: "file:https:http:ssh:git",
+	GIT_OPTIONAL_LOCKS: "0",
+	LC_ALL: "C",
+},
+```
+
+- `GIT_` で始まる変数は、設定ファイルの場所など決めたものだけを残して捨てる
+- 認証は対話せずに失敗させる。`GIT_OPTIONAL_LOCKS=0` で、読むだけの操作がロックを取るのを避ける
+- 既定の制限時間は `git` が 60 秒、`ghq` が 30 秒。出力は 16 MiB までにする
+- 止めるときはプロセスグループごと `SIGKILL` を送り、孫プロセスも残さない
+
+失敗は `timeout`、`exit`、`output-limit` などの種類に分けて返す[^cmd]。
+
+同じリポジトリでは、リモートに全部のオブジェクトがあるかを調べるときにも、対象のリポジトリへ `fetch` しない。一時的な bare リポジトリへ取り込み、前後の `ls-remote` が違っていれば結果を捨てる[^ver]。
+
+Rust の ryoiki では、`JJ_EDITOR=true` を渡して `jj` のエディター起動を防いでいる[^jj]。
+
+## 注意点
+
+- 標準エラーは捨てているので、呼ぶ側には失敗の種類と終了コードしか残らない。
+- パスに `/usr/bin/false` を使うなど、macOS と Linux を前提にしている。
+- 認証情報の保存先に資格情報があれば、対話なしの HTTPS 認証は通る。
+
+[^cmd]: gh-local-repo-cleaner: CommandRunner
+[^ver]: gh-local-repo-cleaner: リモートとの照合
+[^jj]: ryoiki: jj の実行

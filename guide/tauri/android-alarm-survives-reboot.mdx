@@ -1,0 +1,63 @@
+---
+type: "Playbook"
+title: "Android のアラームを保存しておき、再起動後に登録し直す"
+description: "AlarmManager の登録は端末の再起動で消えるため、内容を SharedPreferences に保存し、起動完了の通知を受けて次の発火時刻を計算し直す。"
+tags: ["tauri", "android", "kotlin", "alarm", "plugin"]
+sources:
+  - id: "boot"
+    resource: "https://github.com/UtakataKyosui/tauri-plugin-alarm-android/blob/50bdf3c1a34006e3694c33e17191c2660b3a556d/android/src/main/java/BootReceiver.kt"
+    title: "tauri-plugin-alarm-android: BootReceiver"
+  - id: "utils"
+    resource: "https://github.com/UtakataKyosui/tauri-plugin-alarm-android/blob/50bdf3c1a34006e3694c33e17191c2660b3a556d/android/src/main/java/AlarmUtils.kt"
+    title: "tauri-plugin-alarm-android: アラームの共通処理"
+  - id: "plugin"
+    resource: "https://github.com/UtakataKyosui/tauri-plugin-alarm-android/blob/50bdf3c1a34006e3694c33e17191c2660b3a556d/android/src/main/java/ExamplePlugin.kt#L46-L83"
+    title: "tauri-plugin-alarm-android: 通知チャンネル"
+  - id: "desktop"
+    resource: "https://github.com/UtakataKyosui/tauri-plugin-alarm-android/blob/50bdf3c1a34006e3694c33e17191c2660b3a556d/src/desktop.rs"
+    title: "tauri-plugin-alarm-android: デスクトップ側の実装"
+  - id: "use"
+    resource: "https://github.com/UtakataKyosui/rakushitimer/blob/c0ceea262828de9c965b25c1584ff65fbc0a74fd/src-tauri/Cargo.toml#L23"
+    title: "rakushitimer: 利用側の依存"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+`AlarmManager` に登録したアラームは、端末を再起動すると消える。WebView のタイマーは、アプリが閉じていれば動かない。どちらも、時刻どおりに鳴らしたいアプリでは使えない。
+
+## どうやっているか
+
+Tauri のプラグインとして Kotlin で実装し、登録のたびに内容を `SharedPreferences` に JSON で保存する。`BootReceiver` は、起動完了とアプリの更新の 2 つの通知を受けて登録し直す[^boot]。
+
+```kotlin
+if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+    restoreAlarms(context)
+}
+```
+
+復元のときの判断は、アラームの種類で変わる[^boot][^utils]。
+
+| 種類 | 過ぎた時刻の扱い |
+| :---- | :---- |
+| 1 回だけ | 復元しない |
+| 一定間隔 | 経過した回数を割り算で求め、次の時刻へ進める |
+| 曜日指定 | 元の時刻を基に、0〜7 日先から最初の未来の時刻を探す |
+
+7 日先まで調べるのは、同じ曜日だけを指定していて当日の時刻が過ぎている場合を拾うためである。時刻の計算は現在時刻を引数で受け取り、テストで差し替えられる[^utils]。
+
+正確な時刻のアラームは、Android 12 以降では許可が必要になる。`canScheduleExactAlarms()` が `false` なら `setAndAllowWhileIdle` に切り替え、許可がなくても登録自体は行う[^utils]。
+
+rakushitimer は、このプラグインを Git のコミットを指定して使っている[^use]。
+
+## 注意点
+
+- 通知チャンネルの設定は、作ったあとにコードで変えても Android に無視される。音の設定を変えるために、チャンネル ID の末尾を `_v2` に変えている[^plugin]。
+- デスクトップでは全部の関数が `NotSupported` を返す[^desktop]。呼ぶ側での場合分けが要る。
+- `updateAlarmTriggerTime` には `@Synchronized` が付いているが、`saveAlarm` と `removeAlarm` には付いていない[^utils]。同時に書き込むと片方が消える可能性がある（推測）。
+
+[^boot]: tauri-plugin-alarm-android: BootReceiver
+[^utils]: tauri-plugin-alarm-android: アラームの共通処理
+[^plugin]: tauri-plugin-alarm-android: 通知チャンネル
+[^desktop]: tauri-plugin-alarm-android: デスクトップ側の実装
+[^use]: rakushitimer: 利用側の依存

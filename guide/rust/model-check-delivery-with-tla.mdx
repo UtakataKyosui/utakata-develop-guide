@@ -1,0 +1,58 @@
+---
+type: "Reference"
+title: "配送や再送の設計を、TypeScript のモデルで全状態探索する"
+description: "メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。"
+tags: ["tla-plus", "formal-verification", "typescript", "messaging"]
+sources:
+  - id: "model"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/verification/models/inbox.tla.ts"
+    title: "xqiuc-misky inbox.tla.ts"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/xqiuc-misky/blob/a037d98abaacb089d06423c43de75210d1c4db66/verification/README.md"
+    title: "xqiuc-misky verification/README.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+サーバー間の配送では、メッセージが消えたり、二度届いたり、順序が入れ替わったりする。単体テストで試せるのは、書いた人が思いついた順序だけになる。xqiuc-misky は、設計の段階で有限のモデルを作り、起こりうる順序を全部たどる環境を用意している。
+
+## どうやっているか
+
+[tla-ts](https://github.com/aidenybai/tla-ts) は、TypeScript のロジックを有限の範囲で全状態探索する[^readme]。モデルは、状態を変数、起こりうる出来事を関数、常に成り立つべき条件を真偽値を返す関数として書く（抜粋）[^model]。
+
+```ts
+export const lose = () => {
+    if (inFlight > 0) inFlight -= 1;
+};
+
+export const receive = () => {
+    if (inFlight > 0) {
+        inFlight -= 1;
+        if (!seen) {
+            seen = true;
+            stored += 1;
+        }
+    }
+};
+
+export const storedAtMostOnce = () => stored <= 1;
+```
+
+送信の回数は 3 回までに制限している。上限がないと状態が無限に増え、探索が終わらない。
+
+検証用の依存は `verification/` という別パッケージに分ける。要求する React と TypeScript の版がアプリ本体と違うためで、0.0.x のツールなので版も固定している[^readme]。
+
+## 使っているリポジトリ
+
+xqiuc-misky。このモデルは動作確認用のサンプルで、XQ の仕様そのものではないとコメントにある[^model]。
+
+## 注意点
+
+- 確かめられるのはモデルだけである。Rust の実装がモデルどおりかは、Rust のテストで別に確認する[^readme]
+- 結果は、モデルで決めた範囲（ここでは送信 3 回まで）でだけ成り立つ[^readme]
+- 証明したコードと出荷するコードの一致まで調べる例は、[Verus の証明と出荷コードの一致を CI で確かめる](verus-proof-sync.mdx)にある
+- 動作は未確認
+
+[^model]: xqiuc-misky inbox.tla.ts
+[^readme]: xqiuc-misky verification/README.md
