@@ -1,0 +1,74 @@
+---
+type: "Playbook"
+title: "Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く"
+description: "reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。"
+tags: ["rust", "github-actions", "testing", "kani"]
+sources:
+  - id: "caller"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/.github/workflows/quality.yml"
+    title: "rust-code-best-ci の quality.yml"
+  - id: "reusable"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/.github/workflows/rust-quality-reusable.yml"
+    title: "rust-code-best-ci の rust-quality-reusable.yml"
+  - id: "kani"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/.github/workflows/rust-quality-reusable.yml#L152-L178"
+    title: "rust-code-best-ci の Kani の件数検査"
+  - id: "deny"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/deny.toml"
+    title: "rust-code-best-ci の deny.toml"
+  - id: "just"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/justfile"
+    title: "rust-code-best-ci の justfile"
+  - id: "solid"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/.github/workflows/ci.yml#L20-L26"
+    title: "solid-project ci.yml のキャッシュ方針"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Miri や mutation testing は時間がかかり、PR のたびに動かすと待ちが長い。別のワークフローに分けると、ツールチェーンの版やキャッシュの設定が二重になる。
+
+## やり方
+
+検査の本体を `workflow_call` のワークフローに置き、呼び出し側がイベントに応じて入力を変える[^caller]。
+
+| 検査 | 動くとき |
+| :---- | :---- |
+| `fmt`、`clippy`、`cargo deny`、nextest、doctest | 毎回 |
+| Kani（モデル検査） | 毎回 |
+| Miri、カバレッジ | 週 1 回の定期実行、または手動で指定したとき |
+| mutation testing | 手動で指定したときだけ |
+
+`clippy` とテストは、既定の feature と `--all-features` の両方で動かす。nextest は doctest を実行しないので、`cargo test --doc` を別に呼ぶ[^reusable]。
+
+## 空振りを成功にしない
+
+証明のハーネスが 1 つもコンパイルされていないと、Kani は検証するものがないまま終わりうる。そこで先に `kani list --format json` で件数を取り、下限を割ったら落とす[^kani]。
+
+```python
+count = sum(counts)
+if count < minimum:
+    raise SystemExit(f"Expected at least {minimum} harnesses, found {count}")
+```
+
+`cfg` の書き間違いや feature の変更で証明が減ったことにも、これで気づける。
+
+## キャッシュは main だけが書く
+
+`Swatinem/rust-cache` の `save-if` を既定ブランチのときだけ真にして、PR は読むだけにする[^reusable]。solid-project のコメントには、リポジトリのキャッシュ容量に限りがあり、PR が作ったキャッシュは他のブランチと共有されないため、と理由が書かれている[^solid]。
+
+## 依存の決まり
+
+`deny.toml` では、許可するライセンスを列挙し、版の `*` 指定、crates.io 以外のレジストリ、Git からの依存を禁止する[^deny]。
+
+## 手元でも同じコマンドを使う
+
+`justfile` に CI と同じコマンドを置き、`just check` で fmt、clippy、テストをまとめて動かす[^just]。ツールチェーンの版は justfile とワークフローの両方に書かれているので、上げるときは両方を直す。
+
+[^caller]: rust-code-best-ci の quality.yml
+[^reusable]: rust-code-best-ci の rust-quality-reusable.yml
+[^kani]: rust-code-best-ci の Kani の件数検査
+[^deny]: rust-code-best-ci の deny.toml
+[^just]: rust-code-best-ci の justfile
+[^solid]: solid-project ci.yml のキャッシュ方針

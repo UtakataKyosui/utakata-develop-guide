@@ -1,0 +1,48 @@
+---
+type: "Playbook"
+title: "Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない"
+description: "pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。"
+tags: ["github-actions", "github-projects", "security", "gh-extension"]
+sources:
+  - id: "wf"
+    resource: "https://github.com/UtakataKyosui/LifeBoardApp/blob/6f77265c80ab0e32631aa0c9db294dc17429bc85/.github/workflows/project-sync.yml"
+    title: "LifeBoardApp project-sync.yml"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/README.md"
+    title: "gh-pj-synker README.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+Projects への書き込みには、通常の `GITHUB_TOKEN` では権限が足りず、別のトークンが要る。fork からの PR では `pull_request` に Secret が渡らない[^readme]。`pull_request_target` なら渡るが、PR のコードを動かすと、書いた人にトークンを使われるおそれがある。
+
+## やり方
+
+追加の処理は自作の gh 拡張 `gh-pj-synker` に任せ、ワークフローは既定ブランチの設定ファイルだけを取得する[^wf]。
+
+```yaml
+- uses: actions/checkout@v7.0.1
+  with:
+    ref: ${{ github.event.repository.default_branch }}
+    sparse-checkout: .github/pj-synker.yml
+    sparse-checkout-cone-mode: false
+    persist-credentials: false
+```
+
+書き込み用のトークンは、追加する手順の `env` にだけ渡す。拡張のインストールと設定の検査は `github.token` かトークンなしで動かす。拡張は `--pin v0.1.0` で版を固定する。項目の番号も `env` を経由して渡し、シェルの文に直接埋め込まない[^wf]。
+
+イベントを取りこぼしたときのために、毎日 1 回、条件に合う項目をまとめて追加する。追加は GitHub API の側で冪等なので、すでに入っている項目は `unchanged` になるだけで重複しない[^readme]。
+
+## 使っているリポジトリ
+
+`gh-pj-synker` が拡張の本体、LifeBoardApp が利用側である。
+
+## 注意点
+
+- 閉じた項目の Status 更新や削除はしない。追加だけを行う[^readme]
+- GitHub Projects の Auto-add と条件が重なると、両方の和集合が入る。どちらか一方に寄せる[^readme]
+- 動作は未確認
+
+[^wf]: LifeBoardApp project-sync.yml
+[^readme]: gh-pj-synker README.md

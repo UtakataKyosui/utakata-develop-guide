@@ -1,0 +1,66 @@
+---
+type: "Playbook"
+title: "差分から検査を選ぶときは、分類できない変更を全検査に回す"
+description: "変更ファイルで CI の範囲を絞りつつ、未知のファイルや差分の取得失敗では全検査に倒して見落としを防ぐ分類の書き方。"
+tags: ["github-actions", "monorepo", "change-detection"]
+sources:
+  - id: "zenn-filter"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml#L30-L82"
+    title: "zenn-book-studio ci.yml の差分の分類"
+  - id: "vc-classify"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/.github/scripts/classify-changes.sh"
+    title: "voice-compass の classify-changes.sh"
+  - id: "vc-base"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/.github/workflows/ci.yml#L55-L76"
+    title: "voice-compass ci.yml の比較元の判定"
+  - id: "solid-filter"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/.github/workflows/ci.yml#L28-L64"
+    title: "solid-project ci.yml の paths-filter"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+変更したファイルから必要な検査を選ぶと CI は速くなる。ただし対応表に載っていないファイルを「検査なし」に落とすと、新しい設定ファイルを足した PR が何も検査されずに通る。
+
+## やり方
+
+検査を減らしてよいファイルだけを列挙し、残りはすべて全検査に回す。voice-compass はシェルスクリプトの `case` で書いている[^vc-classify]。
+
+```bash
+case "$file" in
+  # IPC の契約 fixture と配布物の設定は、Rust の側と vp test の両方が読む。
+  src-tauri/tests/fixtures/ipc/* | src-tauri/tauri*.json | src-tauri/*.plist)
+    frontend=true
+    rust=true
+    ;;
+  src-tauri/* | crates/* | Cargo.toml | Cargo.lock | clippy.toml | rust-toolchain.toml | fixtures/*) rust=true ;;
+  src/* | public/*) frontend=true ;;
+  README.md | LICENSE | docs/*) ;;
+  *)
+    frontend=true
+    rust=true
+    ;;
+esac
+```
+
+`case` は上から順に照合するので、フロントと Rust の両方が読むファイルを `src-tauri/*` より前に置く。ファイル名は `git diff --name-only -z` の NUL 区切りで渡し、空白や改行を含む名前でも崩れないようにしている[^vc-base]。
+
+## ファイル以外の「分からない」も全検査にする
+
+- voice-compass は、比較元の SHA が 40 桁の 16 進数でない、全部ゼロ、またはコミットが見つからないときに両方の検査を動かす[^vc-base]
+- zenn-book-studio は、差分の API が例外を返したときと、返ってきたファイルが 3,000 件以上のときに全検査にする。この API の上限が 3,000 件で、それより後ろの変更が見えないためである[^zenn-filter]
+- zenn-book-studio は名前の変更で `previous_filename` も分類にかけ、移動元の側の検査も選ぶ[^zenn-filter]
+
+## 許可リスト方式との違い
+
+solid-project は `dorny/paths-filter` で、検査するパスを列挙している[^solid-filter]。書く量は少ないが、列挙し忘れたパスは検査されない。ソースの置き場所を増やしたら、フィルターも同じ PR で直す必要がある。
+
+## 注意点
+
+分類をワークフローの YAML に埋め込むと、手元で試しにくい。voice-compass のように標準入力から読むスクリプトに分けておくと、ファイル名の一覧を流し込んで判定を確かめられる。
+
+[^zenn-filter]: zenn-book-studio ci.yml の差分の分類
+[^vc-classify]: voice-compass の classify-changes.sh
+[^vc-base]: voice-compass ci.yml の比較元の判定
+[^solid-filter]: solid-project ci.yml の paths-filter

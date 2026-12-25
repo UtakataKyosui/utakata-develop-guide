@@ -1,0 +1,83 @@
+---
+type: "Playbook"
+title: "ジョブを差分で間引き、必須チェックは集約ジョブ 1 つにまとめる"
+description: "ワークフローは必ず起動させ、変更に関係するジョブだけを動かし、最後の集約ジョブだけをブランチ保護の必須チェックにする構成。"
+tags: ["github-actions", "branch-protection", "monorepo"]
+sources:
+  - id: "solid-ci"
+    resource: "https://github.com/UtakataKyosui/solid-project/blob/63363af4de401fd792617724ee89c9d9ffa42b6e/.github/workflows/ci.yml#L245-L257"
+    title: "solid-project ci.yml の ci-ok ジョブ"
+  - id: "zenn-ci"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml#L17-L30"
+    title: "zenn-book-studio ci.yml の changes ジョブ"
+  - id: "zenn-gate"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml#L257-L267"
+    title: "zenn-book-studio ci.yml の集約ジョブ"
+  - id: "rust-gate"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/.github/workflows/rust-quality-reusable.yml#L266-L294"
+    title: "rust-code-best-ci の gate ジョブ"
+  - id: "utakata-gate"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/scripts/ci-gate.mjs#L122-L129"
+    title: "Utakata-UI の ci-gate.mjs"
+  - id: "verify"
+    resource: "https://github.com/UtakataKyosui/ci-gate-paths-filter-verify/blob/b67bce37378c55e0845238897f674aa10e2d20fb/.github/workflows/backend-ci.yml"
+    title: "ci-gate-paths-filter-verify の backend-ci.yml"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+ワークフローの `on.pull_request.paths` で起動を絞ると、対象外の PR ではワークフローごと動かない。必須チェックにしていると、その結果を待つ PR が残る。zenn-book-studio のコメントにも、ドキュメントだけの PR で必須チェックを終わらせるためにワークフロー自体は絞らない、と書かれている[^zenn-ci]。
+
+## やり方
+
+ジョブを 3 段に分ける。
+
+1. `changes`: 差分を見て、どの検査が要るかを出力する
+2. 各検査: `if: needs.changes.outputs.web == 'true'` のように、必要なときだけ動く
+3. 集約: `if: always()` で必ず動き、先行ジョブの結果を判定する
+
+```yaml
+ci-ok:
+  name: CI result
+  needs: [changes, deploy-config, web, rust, desktop, android, ios]
+  if: always()
+  runs-on: ubuntu-latest
+  timeout-minutes: 5
+  steps:
+    - name: Fail if a job failed or was cancelled
+      if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      run: |
+        echo "::error::A required CI job failed or was cancelled."
+        exit 1
+```
+
+これは solid-project からの抜粋である。スキップされたジョブは合格として数える[^solid-ci]。ブランチ保護に登録する名前が 1 つで済むので、ジョブを増減しても保護の設定は変えなくてよい。
+
+## スキップを疑うかどうか
+
+「スキップは合格」と決めると、`changes` の失敗で後続が全部スキップされたときの扱いが問題になる。リポジトリごとに厳しさが違う。
+
+| リポジトリ | 判定 |
+| :---- | :---- |
+| solid-project | `failure` と `cancelled` があれば落とす |
+| zenn-book-studio | 上に加えて、`changes` が `success` でなければ落とす[^zenn-gate] |
+| rust-code-best-ci | ジョブごとに期待値（`success` か `skipped`）を作り、違えば落とす[^rust-gate] |
+| Utakata-UI | 必要なジョブは `success`、不要なジョブは `skipped` を要求する。過去の結果を使い回すときは、その証拠も検証する[^utakata-gate] |
+
+期待値と突き合わせる方式なら、動くはずのジョブが条件式の書き間違いでスキップされた場合も見つけられる。任意で動くジョブがあるなら、この方式を選ぶ。
+
+## 注意点
+
+集約ジョブに `if: always()` がないと、先行ジョブが失敗したときに集約ジョブ自体がスキップされる。
+
+ci-gate-paths-filter-verify は、`paths` で絞ったワークフローと必須チェックの関係を試すために作られた検証用リポジトリで、`backend/**` のときだけ動くワークフローを持つ[^verify]。検証の結果はリポジトリに書かれていない。
+
+差分の分類の仕方は[分類できない変更は全検査に回す](fail-closed-change-detection.mdx)に書いた。
+
+[^solid-ci]: solid-project ci.yml の ci-ok ジョブ
+[^zenn-ci]: zenn-book-studio ci.yml の changes ジョブ
+[^zenn-gate]: zenn-book-studio ci.yml の集約ジョブ
+[^rust-gate]: rust-code-best-ci の gate ジョブ
+[^utakata-gate]: Utakata-UI の ci-gate.mjs
+[^verify]: ci-gate-paths-filter-verify の backend-ci.yml

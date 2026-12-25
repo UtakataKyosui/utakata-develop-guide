@@ -1,0 +1,54 @@
+---
+type: "Playbook"
+title: "セルフホストのアプリ群を、1 つの Postgres にロールと DB を分けて同居させる"
+description: "Docker Compose で複数の OSS を動かすとき、Postgres は 1 つにまとめ、初回起動のスクリプトでアプリごとのロールと論理 DB を作る。"
+tags: ["docker-compose", "postgresql", "self-hosted"]
+sources:
+  - id: "init"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/docker/postgres/init-databases.sh"
+    title: "LifePipe init-databases.sh"
+  - id: "compose"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/compose.yaml#L25-L70"
+    title: "LifePipe compose.yaml"
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/LifePipe/blob/72f94e8b87fdc73c5f7cc0bf903aaf58710f3177/README.md"
+    title: "LifePipe README.md"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+LifePipe は、Homebox、Vikunja、Memos など 6 つの OSS を 1 つの `compose.yaml` で動かす[^readme]。アプリごとに Postgres のコンテナを立てると、メモリもバックアップの対象も増える。全部を同じユーザーで同居させると、1 つのアプリから他のアプリの表が見える。
+
+## どうやっているか
+
+Postgres は 1 つにし、`/docker-entrypoint-initdb.d/` に置いたスクリプトで、アプリごとにログインロールと、そのロールが所有する DB を作る[^init]。
+
+```sh
+psql -v ON_ERROR_STOP=1 \
+    -v db="$db" -v role="$role" -v password="$password" \
+    --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'role', :'password') \gexec
+SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role') \gexec
+SQL
+```
+
+パスワードを SQL の文字列にシェルで埋め込まず、psql の変数と `format` の `%L` に引用を任せている。記号の入ったパスワードでも SQL が壊れない。
+
+`compose.yaml` では、秘密の値を `${NAME:?メッセージ}` で受け、未設定なら起動前に止める。アプリは `depends_on` の `service_healthy` で Postgres を待ち、ポートは `127.0.0.1` にだけ公開する[^compose]。
+
+SQLite 専用の Grocy と Wallos は同居させず、それぞれの名前付きボリュームに保存する[^readme]。
+
+## 使っているリポジトリ
+
+LifePipe。
+
+## 注意点
+
+- 初期化スクリプトが動くのは、データディレクトリが空の初回だけである[^init]。あとからアプリを足すときは、ロールと DB を手で作る
+- パスワードは接続文字列（DSN）にも埋め込むので、`.env` には hex の値を入れる決まりにしている[^readme]。SQL は壊れなくても URL が壊れる
+- 動作は未確認
+
+[^init]: LifePipe init-databases.sh
+[^compose]: LifePipe compose.yaml
+[^readme]: LifePipe README.md

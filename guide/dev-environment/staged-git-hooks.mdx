@@ -1,0 +1,72 @@
+---
+type: "Playbook"
+title: "Git フックは速さで分け、pre-commit は変更ファイル、pre-push は型とテストにする"
+description: "lefthook で、コミット時は触ったファイルの整形だけ、push 時は型検査と差分に関係する Rust の検査を動かす分け方。"
+tags: ["git-hooks", "lefthook", "rust", "typescript"]
+sources:
+  - id: "tauri"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/lefthook.yml"
+    title: "tauri-app-template の lefthook.yml"
+  - id: "doc"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/docs/automation.md#L38-L42"
+    title: "tauri-app-template のフックの無効化手順"
+  - id: "sym"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/lefthook.yml"
+    title: "symbolinker の lefthook.yml"
+  - id: "ryoiki"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/lefthook.yml"
+    title: "ryoiki の lefthook.yml"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+コミットのたびに全テストを回すと、細かく区切ってコミットしづらい。逆に何も検査しないと、整形の崩れで CI が落ちる。
+
+## やり方
+
+tauri-app-template は 3 つのフックに分けている[^tauri]。
+
+| フック | 内容 |
+| :---- | :---- |
+| `pre-commit` | ステージしたファイルの Biome と rustfmt を並列で実行 |
+| `pre-push` | 型検査、フロントのテスト、差分があるときだけ Rust のテストと clippy |
+| `commit-msg` | commitlint で Conventional Commits を確かめる |
+
+```yaml
+pre-commit:
+  parallel: true
+  commands:
+    biome-format:
+      glob: "*.{ts,tsx,js,jsx,json,css}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched {staged_files}
+      stage_fixed: true
+
+pre-push:
+  commands:
+    rust-core-test:
+      files: git diff --name-only origin/main...HEAD
+      glob: "crates/core/**/*.rs"
+      run: cargo test -p app-core
+```
+
+抜粋である。`stage_fixed: true` を付けると、自動で直した内容もそのコミットに入る。
+
+## 差分の基準は origin/main にする
+
+`pre-push` の `files` は、比較の基準に `@{push}` ではなく `origin/main` を使う。`@{push}` は新しいブランチを初めて push するときに upstream がなく、exit 128 で失敗するためだとコメントに書かれている[^tauri]。
+
+## 飛ばし方も決めておく
+
+`LEFTHOOK=0 git commit ...` ですべて飛ばせる。同じリポジトリの文書では、`--no-verify` を使ったらレビューで理由を説明する運用にしている[^doc]。フックは手元で飛ばせるので、同じ検査を CI にも置く。
+
+## 使っているリポジトリ
+
+lefthook は makimono、ryoiki、subscription-manager、symbolinker、tauri-app-template、tauri-zenn-handson、zenn-tauri-repo にある。symbolinker は整形の検査を pre-commit、clippy と全テストを pre-push に置く[^sym]。ryoiki は小さい CLI なので、`cargo fmt --check` と `cargo clippy` を pre-commit で両方動かす[^ryoiki]。
+
+Vite+ を使うリポジトリでは、lefthook の代わりに `vp staged` を使うものが多い。[Vite+ の設定](vite-plus-toolchain.mdx)に書いた。
+
+[^tauri]: tauri-app-template の lefthook.yml
+[^doc]: tauri-app-template のフックの無効化手順
+[^sym]: symbolinker の lefthook.yml
+[^ryoiki]: ryoiki の lefthook.yml

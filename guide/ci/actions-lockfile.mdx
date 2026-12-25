@@ -1,0 +1,72 @@
+---
+type: "Playbook"
+title: "actions.lock で GitHub Actions の依存を固定し、CI で検証する"
+description: "gh-actions-lock でワークフローが使う Action を lockfile に固定し、未固定のものがあれば CI を落とす。Dependabot の更新には自動で追従させる。"
+tags: ["github-actions", "supply-chain", "dependabot"]
+sources:
+  - id: "ui-verify"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/.github/workflows/verify-lockfile.yml"
+    title: "Utakata-UI の verify-lockfile.yml"
+  - id: "rust-verify"
+    resource: "https://github.com/UtakataKyosui/rust-code-best-ci/blob/319c86908742d51400c622c311ca9e40b0ca70d1/.github/workflows/rust-quality-reusable.yml#L47-L62"
+    title: "rust-code-best-ci の lockfile ジョブ"
+  - id: "vc-relock"
+    resource: "https://github.com/UtakataKyosui/voice-compass/blob/034ad7244127906972e188d6cbe3518e68a22832/.github/workflows/actions-lock.yml"
+    title: "voice-compass の actions-lock.yml"
+  - id: "lock"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/actions.lock"
+    title: "zenn-book-studio の actions.lock"
+  - id: "zenn-verify"
+    resource: "https://github.com/UtakataKyosui/zenn-book-studio/blob/8a7f067cfd6ce944a44d28eb81258e9dff247f19/.github/workflows/ci.yml#L240-L256"
+    title: "zenn-book-studio ci.yml の actions-lock ジョブ"
+  - id: "rc-sha"
+    resource: "https://github.com/UtakataKyosui/roadmap-creator/blob/f993c5ff4809c056e387a24b65eddda9ce8b7174/.github/workflows/api-contract.yml#L30-L43"
+    title: "roadmap-creator の SHA 固定"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 解決すること
+
+`uses: actions/checkout@v7.0.1` のタグは、あとから別のコミットに付け替えられる。SHA を直接書けば固定できるが、版が読み取りにくくなる。lockfile を使うと、ワークフローにはタグを書いたまま、実体を別ファイルで固定できる。
+
+## やり方
+
+`gh actions-lock` が `.github/workflows/actions.lock` を生成する。ファイルにはワークフローごとに使う Action が並び、手で編集しない[^lock]。CI では `--verify` を実行し、lockfile とワークフローのずれや、上流で確かめられなくなった固定を検出する[^ui-verify]。
+
+```yaml
+- name: Install pinned lockfile verifier
+  env:
+    GH_TOKEN: ${{ github.token }}
+  run: gh extension install github/gh-actions-lock --pin v0.4.1
+- name: Verify dependency coverage and upstream provenance
+  env:
+    GH_TOKEN: ${{ github.token }}
+  run: gh actions-lock --verify
+```
+
+rust-code-best-ci からの抜粋で、検証ツール自体も `--pin` で版を決めている[^rust-verify]。Utakata-UI はさらに、バイナリを直接ダウンロードして SHA-256 を照合する。ワークフローを変えた PR に加え、週 1 回の定期実行でも検証する[^ui-verify]。
+
+## Dependabot に追従させる
+
+Dependabot が `uses` を上げると lockfile とずれ、検証が落ちる。voice-compass は lockfile を作り直してコミットするワークフローを足した[^vc-relock]。
+
+`pull_request` では Dependabot の `GITHUB_TOKEN` が読み取り専用になり push できないため、`pull_request_target` を使っている。書き込み権限を持って動くので、条件を次のように絞っている。
+
+- 起動した人が `dependabot[bot]` で、かつ head が同じリポジトリのときだけ動かす
+- PR のコードは実行せず、`gh actions-lock` だけを走らせる
+- ブランチ名は環境変数で渡し、`run` の中に式を直接展開しない
+
+## 使っているリポジトリ
+
+actions.lock は LifeBoardAPI、TechBooks、Utakata-UI、claude-sdk-harness、entities-models、rust-code-best-ci、voice-compass、zenn-book-studio にある。roadmap-creator は lockfile を使わず、SHA を直接書いて版をコメントに残している[^rc-sha]。
+
+## 注意点
+
+zenn-book-studio のコメントによると、lockfile にない Action を使うワークフローは `workflow_dispatch` でも拒否される[^zenn-verify]。Action を足したら同じコミットで lockfile も更新する。
+
+[^ui-verify]: Utakata-UI の verify-lockfile.yml
+[^rust-verify]: rust-code-best-ci の lockfile ジョブ
+[^vc-relock]: voice-compass の actions-lock.yml
+[^lock]: zenn-book-studio の actions.lock
+[^zenn-verify]: zenn-book-studio ci.yml の actions-lock ジョブ
+[^rc-sha]: roadmap-creator の SHA 固定
