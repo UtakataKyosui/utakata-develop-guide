@@ -1,0 +1,59 @@
+---
+type: Playbook
+title: "1 トークンの logprobs でローカル LLM を分類器にする"
+description: "文章を生成させず、選択肢の頭文字 1 トークンの確率を読んで、はい・いいえや分類の答えを確率つきで得る。"
+tags: ["local-llm", "ollama", "llama-cpp", "classification"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/UtakataKyosui/my-jev/blob/3651c83e77bb5bb285e27cc1cb8a11e457231beb/README.md#L10-L26"
+    title: "my-jev README.md"
+  - id: "backend"
+    resource: "https://github.com/UtakataKyosui/my-jev/blob/3651c83e77bb5bb285e27cc1cb8a11e457231beb/src/my_jev/backend.py#L56-L124"
+    title: "my-jev src/my_jev/backend.py"
+  - id: "prim"
+    resource: "https://github.com/UtakataKyosui/my-jev/blob/3651c83e77bb5bb285e27cc1cb8a11e457231beb/src/my_jev/primitives.py#L41-L170"
+    title: "my-jev src/my_jev/primitives.py"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+ローカル LLM に JSON で分類結果を書かせると、形が崩れてパースに失敗することがあり、出力が長いほど待たされる。確信の度合いも分からない。`my-jev` は答えを 1 トークンに絞り、その確率だけを読む。[^readme]
+
+## どうやっているか
+
+回答が `Yes`/`No` や `A`/`B`/`C` の 1 トークンになるようにプロンプトを組み、1 トークンだけ生成させて上位 20 件の logprobs を受け取る。[^backend]
+
+```python
+# backend.py の抜粋（Ollama の /api/chat に送る中身）
+"logprobs": True,
+"top_logprobs": top_k,
+"options": {"num_predict": 1, "temperature": 0},
+```
+
+受け取ったトークンのうち候補に当たるものだけを合計し、和が 1 になるように割り直す。`"B"` と `" B"` のように空白だけ違うトークンは同じ候補に足し込む。[^prim]
+
+```python
+# primitives.py の抜粋
+for raw_token, logprob in token_logprobs.items():
+    key = raw_token.strip().lower()
+    candidate = lookup.get(key)
+    if candidate is not None:
+        normalized[candidate] += math.exp(logprob)
+```
+
+段階評価は、各段階の確率で重み付けした期待値を返す。整数に丸めない。[^readme]
+
+## 使っているリポジトリ
+
+`my-jev`。推論サーバーの違いは `backend.py` に閉じ込め、Ollama と llama-server を環境変数で切り替える。
+
+## 注意点
+
+- 候補のどれか 1 つでも上位 20 件に入らないと、警告を出して一様分布に落とす。大差で決まる問いほど負けた候補が圏外に出やすいので、確率 0.5 が「迷っている」とは限らない（後半はコードからの推測）[^prim]
+- llama-server では `/completion` ではなく `/v1/chat/completions` を使う。前者はチャットテンプレートを適用せず、指示調整済みのモデルがラベルだけを返さなくなる、とコメントにある[^backend]
+- Ollama は並列数 1 で llama-server を起動するため、同時に投げても順番待ちになる、とコメントにある。並列に処理したいときは llama-server を直接使う
+
+[^readme]: my-jev README.md
+[^backend]: my-jev src/my_jev/backend.py
+[^prim]: my-jev src/my_jev/primitives.py

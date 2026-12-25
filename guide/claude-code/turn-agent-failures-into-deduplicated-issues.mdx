@@ -1,0 +1,57 @@
+---
+type: Playbook
+title: "Claude Code の失敗をテレメトリから拾い、指紋で重複を除いて Issue にする"
+description: "失敗イベントから時刻やパスを消してハッシュにし、Issue の本文に埋めて、同じ失敗の二重起票を防ぐ。"
+tags: ["claude-code", "opentelemetry", "github-issues", "go"]
+sources:
+  - id: "fp"
+    resource: "https://github.com/UtakataKyosui/gh-otel-harness/blob/f78262ef15d04c8856f7859970ad9bdecc247a21/internal/fingerprint/fingerprint.go"
+    title: "gh-otel-harness internal/fingerprint/fingerprint.go"
+  - id: "dedupe"
+    resource: "https://github.com/UtakataKyosui/gh-otel-harness/blob/f78262ef15d04c8856f7859970ad9bdecc247a21/internal/dedupe/dedupe.go#L18-L50"
+    title: "gh-otel-harness internal/dedupe/dedupe.go"
+  - id: "issue"
+    resource: "https://github.com/UtakataKyosui/gh-otel-harness/blob/f78262ef15d04c8856f7859970ad9bdecc247a21/internal/issue/issue.go#L17-L51"
+    title: "gh-otel-harness internal/issue/issue.go"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+エージェントのツール失敗や拒否は、その場で流れてしまうと同じ失敗を繰り返す。`gh-otel-harness` は OpenObserve にためたテレメトリから失敗を選び、ハーネスを直す Issue にする。同じ失敗は何度も記録されるので、重複の判定が要る。
+
+## どうやっているか
+
+セッション ID、絶対パス、時刻、行番号は毎回変わる。これを伏せてからハッシュにする。[^fp]
+
+```go
+// fingerprint.go の抜粋
+normalized := Normalize(excerpt)
+raw := strings.Join([]string{eventName, toolName, errorType, normalized}, "\x1f")
+sum := sha256.Sum256([]byte(raw))
+return fmt.Sprintf("%x", sum[:6]) // 6 bytes = 12 hex chars
+```
+
+指紋は Issue の本文に HTML コメントとして入れる。画面には出ないが、GitHub の検索対象にはなる。[^issue]
+
+```text
+<!-- gh-otel-harness:fingerprint:abc123def456 -->
+```
+
+起票の前に `in:body` で指紋を検索し、見つかれば既存の Issue を返す。対応表を保存する場所は要らない。[^dedupe]
+
+本文には「再現するテストを追加」「再発防止のルール / フックを検討」のチェックリストも入る。失敗の記録で終わらせず、ハーネスの修正につなげるためである（目的は推測）。[^issue]
+
+## 使っているリポジトリ
+
+`gh-otel-harness`（アーカイブ済み）。
+
+## 注意点
+
+- 伏せるのは指紋の計算のときだけである。Issue にはイベント本文の先頭 2048 バイトとセッション ID がそのまま載るので、起票先は非公開のリポジトリにし、`--dry-run` で中身を見てから投稿する[^issue]
+- 検索条件に状態の指定がないため、閉じた Issue にも一致する。コメントには「open issue を探す」とあり、実装と食い違う[^dedupe]
+- 絶対パスの正規表現は `/Users`、`/home`、`/var`、`/tmp`、`/opt` だけが対象[^fp]
+
+[^fp]: gh-otel-harness internal/fingerprint/fingerprint.go
+[^dedupe]: gh-otel-harness internal/dedupe/dedupe.go
+[^issue]: gh-otel-harness internal/issue/issue.go

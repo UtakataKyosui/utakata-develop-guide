@@ -1,0 +1,61 @@
+---
+type: Playbook
+title: "gh pr create を PreToolUse hook で検査し、足りない項目を返す"
+description: "PR を作る直前にテンプレートの見出し、スクリーンショット、秘密らしい文字列、ブランチを調べ、違反を全部まとめて返す。"
+tags: ["claude-code", "hooks", "github", "pull-request"]
+sources:
+  - id: "settings"
+    resource: "https://github.com/UtakataKyosui/blue-rose/blob/784b28f1c182c992d1a23ad347dc81a0e02b41d3/.claude/settings.json"
+    title: "blue-rose .claude/settings.json"
+  - id: "script"
+    resource: "https://github.com/UtakataKyosui/blue-rose/blob/784b28f1c182c992d1a23ad347dc81a0e02b41d3/.claude/hooks/check-pr-create.sh"
+    title: "blue-rose .claude/hooks/check-pr-create.sh"
+  - id: "guard"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/approval-guard/hooks/push-and-pr.ts"
+    title: "utakata-cc-mod approval-guard/hooks/push-and-pr.ts"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+PR テンプレートを置いても、エージェントが `gh pr create --body` で本文を渡すとテンプレートは使われない。見出しの抜けや、見た目を変えたのに画像がない PR ができる。
+
+## どうやっているか
+
+`blue-rose` は、`gh pr create` で始まる Bash にだけ hook をかける。`if` で絞るので、ほかのコマンドではスクリプトが起動しない。[^settings]
+
+```json
+{
+  "type": "command",
+  "if": "Bash(gh pr create*)",
+  "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-pr-create.sh",
+  "onFailure": "block",
+  "timeout": 30
+}
+```
+
+スクリプトは違反を配列にためてから、最後にまとめて stderr に出す。1 件ずつ止めると、直すたびに次の違反で止まるためである（理由は推測）。[^script]
+
+```bash
+# check-pr-create.sh の抜粋: テンプレートの「## 見出し」がすべて本文にあること
+while IFS= read -r heading; do
+  grep -Fq -- "$heading" <<<"$body" || errors+=("PR 本文に見出し「${heading}」がありません（.github/PULL_REQUEST_TEMPLATE.md に従ってください）。")
+done < <(grep -E '^## ' "$template")
+```
+
+見出しの一覧はテンプレートから読む。テンプレートを直せば検査も変わる。画像を求めるのは、`theme.css` や `components/` など見た目に関わるファイルが差分にあるときだけである。
+
+`utakata-cc-mod` の `approval-guard` は同じ考え方を Mod にしたもので、`Closes #番号` か「Issue 対応ではない」の一文を求める。`--title` に書いた Closes は本文として数えない。[^guard]
+
+## 使っているリポジトリ
+
+`blue-rose`（コマンド hook）と `utakata-cc-mod`（Mod）。
+
+## 注意点
+
+- `cd dir && gh pr create` のような複合コマンドで `if` がどう一致するかは確かめていない
+- 本文を同じコマンドの中で作る場合、hook が動く時点で `--body-file` のファイルはまだない。`blue-rose` の実装はその場合コマンド文字列だけを調べる
+
+[^settings]: blue-rose .claude/settings.json
+[^script]: blue-rose .claude/hooks/check-pr-create.sh
+[^guard]: utakata-cc-mod approval-guard/hooks/push-and-pr.ts

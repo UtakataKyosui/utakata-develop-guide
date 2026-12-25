@@ -1,6 +1,7 @@
 # 変更履歴
 
 ## 2026-12-25
+* **Creation**: [Claude Code とエージェント](claude-code/index.md) に 14 件を追加した。
 * **Creation**: [CI とリリース](ci/index.md) に 9 件を追加した。
 * **Creation**: [開発環境](dev-environment/index.md) に 8 件を追加した。
 * **Creation**: [Rust とバックエンド](rust/index.md) に 8 件を追加した。

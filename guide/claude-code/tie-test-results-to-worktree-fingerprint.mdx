@@ -1,0 +1,56 @@
+---
+type: Playbook
+title: "検証結果を作業ツリーの指紋に結び付けて「古い成功」を無効にする"
+description: "テストを実行した時点の git の状態をハッシュにして残し、その後に変更があれば成功を未検証に戻す。"
+tags: ["claude-code", "mods", "verification", "git"]
+sources:
+  - id: "verdict"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/verification-gate/hooks/policy.ts#L77-L111"
+    title: "utakata-cc-mod verification-gate/hooks/policy.ts"
+  - id: "fp"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/verification-gate/hooks/register.ts#L39-L52"
+    title: "utakata-cc-mod verification-gate/hooks/register.ts の fingerprint"
+  - id: "run"
+    resource: "https://github.com/UtakataKyosui/utakata-cc-mod/blob/4fa2caaa09c116b249d4be87e71beb417192d60e/plugins/verification-gate/hooks/register.ts#L202-L281"
+    title: "utakata-cc-mod verification-gate/hooks/register.ts のツールとフック"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+エージェントは、テストを通したあとにコードを直し、前の結果を根拠に「テスト済み」と報告することがある。`verification-gate` は、成功の記録を「どの状態のコードで成功したか」と一緒に保存する。
+
+## どうやっているか
+
+受け入れ条件ごとに検証コマンドを argv の配列で登録する。実行時に、HEAD、`git status`、`git diff HEAD`、未追跡ファイルの `hash-object` をつないでハッシュにする。[^fp]
+
+判定では、実行時と現在の指紋を比べる。違えば `stale` になり、成功とは数えない。[^verdict]
+
+```ts
+// policy.ts の抜粋
+if (run.outcome === 'failed') {
+  const base = entry.baseline
+  if (base === undefined) return 'failed'
+  if (base.outcome === 'passed') return 'regression'
+  return base.outcome === 'failed' && base.exitCode === run.exitCode ? 'preexisting' : 'failed'
+}
+if (run.fingerprint === null || currentFingerprint === null) return 'unknown-state'
+return run.fingerprint === currentFingerprint ? 'passed' : 'stale'
+```
+
+変更前に `baseline: true` で実行しておくと、今回壊した失敗（`regression`）と元からの失敗（`preexisting`）を分けられる。元からの失敗でも完了扱いにはしない。全条件が `passed` のときだけ `verified` になる。[^verdict]
+
+## 使っているリポジトリ
+
+`utakata-cc-mod` の `verification-gate` で実装し、`roadmap-creator` と `voice-compass` がプロジェクト設定で有効にしている。
+
+## 注意点
+
+- ターン終了時に未検証の条件が残っていると toast で知らせる。応答そのものを止める処理ではない[^run]
+- ハッシュは FNV-1a で、変更の検出にだけ使う。改ざんの検出には向かない
+- 未追跡ファイルは先頭 500 件までしかハッシュに入らない。`.gitignore` の対象も入らない[^fp]
+- 終了コードが同じなら `preexisting` とみなすので、別の原因で落ちていても区別できない
+
+[^verdict]: utakata-cc-mod verification-gate/hooks/policy.ts
+[^fp]: utakata-cc-mod verification-gate/hooks/register.ts の fingerprint
+[^run]: utakata-cc-mod verification-gate/hooks/register.ts のツールとフック
