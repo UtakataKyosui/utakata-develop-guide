@@ -238,6 +238,7 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 * [Dylint で Rust のプロジェクト独自の決まりを検査する](delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx) - Clippy では足りない禁止 API や層の依存などを独自 lint にし、nightly とライブラリを固定して、違反を CI で検出する。
 * [撮影と画像差分を分け、reg-cli で見た目の回帰を検査する](delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx) - Playwright などで撮った現在の画像と承認済みの基準画像を比較し、HTML・JSON・JUnit に差分を残して、意図しない画面の変化を CI で止める。
 * [clever-wasm の例で、Wasm 実行基盤を証明・仕様テスト・差分検査で確かめる](delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) - CleverLang 製の validator、fuel 付き VM、JIT、AOT-to-C を例に、形式証明の対象と未検証部分を区別し、同じ Wasm を複数の実行方式で照合する。
+* [Code Proof と Lean 4 で、実コードの反例探索と証明を分けて進める](delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx) - breeze・flight・cert の検証レーンを使い分け、仕様・前提・反例の再現・証明の信頼境界を開発と CI に取り込む。
 
 #### 配備と公開
 

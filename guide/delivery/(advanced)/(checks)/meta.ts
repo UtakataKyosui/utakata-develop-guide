@@ -9,5 +9,6 @@ export default defineMeta({
     "custom-rust-lints-with-dylint",
     "visual-regression-with-reg-cli",
     "verify-wasm-runtime-with-clever-wasm",
+    "verify-code-with-code-proof",
   ],
 });
