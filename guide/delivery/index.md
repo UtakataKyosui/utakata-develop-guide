@@ -31,6 +31,8 @@
 
 * [Git のツリーハッシュをキーにして、成功済みの検査を再実行しない]((advanced)/(checks)/reuse-successful-checks.mdx) - 同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。
 * [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く]((advanced)/(checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
+* [Dylint で Rust のプロジェクト独自の決まりを検査する]((advanced)/(checks)/custom-rust-lints-with-dylint.mdx) - Clippy では足りない禁止 API や層の依存などを独自 lint にし、nightly とライブラリを固定して、違反を CI で検出する。
+* [撮影と画像差分を分け、reg-cli で見た目の回帰を検査する]((advanced)/(checks)/visual-regression-with-reg-cli.mdx) - Playwright などで撮った現在の画像と承認済みの基準画像を比較し、HTML・JSON・JUnit に差分を残して、意図しない画面の変化を CI で止める。
 
 ### 配備と公開
 

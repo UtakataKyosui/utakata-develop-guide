@@ -106,6 +106,7 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 * [WebMCP のツールを、画面を開いている間だけ登録する](web-app/(advanced)/(ui)/webmcp-tools-scoped-to-screen.mdx) - ブラウザーの WebMCP に登録するツールを AbortSignal で画面とログイン状態に結び付け、画面の操作と同じ検証・更新処理を使わせる。
 * [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める](web-app/(advanced)/(ui)/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
 * [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web-app/(advanced)/(ui)/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
+* [UI Research で既存製品の根拠を集めてから、画面の設計を決める](web-app/(advanced)/(ui)/research-ui-before-implementation.mdx) - 同じ観察項目で複数の UI を調べ、操作状態やアクセシビリティの根拠を揃え、推奨案と受け入れ条件を実装前に決める。
 
 #### API の契約と型
 
@@ -234,6 +235,8 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 
 * [Git のツリーハッシュをキーにして、成功済みの検査を再実行しない](delivery/(advanced)/(checks)/reuse-successful-checks.mdx) - 同じ中身と同じ実行環境で一度成功した検査を actions/cache の目印で見分け、重い手順を飛ばす方法。
 * [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く](delivery/(advanced)/(checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
+* [Dylint で Rust のプロジェクト独自の決まりを検査する](delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx) - Clippy では足りない禁止 API や層の依存などを独自 lint にし、nightly とライブラリを固定して、違反を CI で検出する。
+* [撮影と画像差分を分け、reg-cli で見た目の回帰を検査する](delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx) - Playwright などで撮った現在の画像と承認済みの基準画像を比較し、HTML・JSON・JUnit に差分を残して、意図しない画面の変化を CI で止める。
 
 #### 配備と公開
 

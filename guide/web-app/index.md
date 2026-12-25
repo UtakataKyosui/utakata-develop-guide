@@ -38,6 +38,7 @@
 * [WebMCP のツールを、画面を開いている間だけ登録する]((advanced)/(ui)/webmcp-tools-scoped-to-screen.mdx) - ブラウザーの WebMCP に登録するツールを AbortSignal で画面とログイン状態に結び付け、画面の操作と同じ検証・更新処理を使わせる。
 * [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める]((advanced)/(ui)/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
 * [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す]((advanced)/(ui)/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
+* [UI Research で既存製品の根拠を集めてから、画面の設計を決める]((advanced)/(ui)/research-ui-before-implementation.mdx) - 同じ観察項目で複数の UI を調べ、操作状態やアクセシビリティの根拠を揃え、推奨案と受け入れ条件を実装前に決める。
 
 ### API の契約と型
 

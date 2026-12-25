@@ -8,5 +8,6 @@ export default defineMeta({
     "webmcp-tools-scoped-to-screen",
     "bridge-unsupported-framework-with-vite-plugin",
     "extension-split-view-with-session-rules",
+    "research-ui-before-implementation",
   ],
 });
