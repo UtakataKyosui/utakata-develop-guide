@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "utakata-develop-guide",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Blume は末尾スラッシュなしでリンクする。既定値のままだとページごとに 307 が挟まる
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

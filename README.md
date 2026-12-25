@@ -12,6 +12,8 @@ UtakataKyosui が個人開発で使っている構成と、それを支えるテ
 | `guide/<分類>/*.mdx` | 部品になる手法。1 ファイルに 1 つ書く |
 | `guide/<分類>/meta.ts` | サイドバーの見出しと並び順 |
 | `blume.config.ts` | Blume の設定。OKF の frontmatter キーを宣言している |
+| `public/_headers` | 配信時のレスポンスヘッダー。全 URL に `noindex` を付ける |
+| `wrangler.jsonc` | Cloudflare Workers の設定 |
 
 OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset として扱われます。OKF のツールで読むときは、ビルドで `dist/` にできる各ページの `.md` を使ってください。
 
@@ -42,3 +44,14 @@ bun install
 bun run dev      # 開発サーバー
 bun run build    # dist/ に静的ビルド
 ```
+
+## 公開
+
+`dist/` を Cloudflare Workers の静的アセットとして配信します。
+
+```sh
+bun run build
+bunx wrangler deploy
+```
+
+検索結果に載せないため、`public/_headers` で全 URL に `X-Robots-Tag: noindex, nofollow` を付けています。`robots.txt` でクロールを禁止すると、クローラーがこのヘッダーを読めなくなるので禁止しません。`public/_headers` を置くと Blume は `_headers` を生成しないため、Blume を更新したら生成されるルールとの差分を確かめてください。

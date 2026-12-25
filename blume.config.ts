@@ -38,6 +38,9 @@ export default defineConfig({
   content: {
     root: "guide",
   },
+  agents: {
+    contentSignals: { search: false, aiInput: false, aiTrain: false },
+  },
   frontmatter: {
     extend: okfFrontmatter,
   },

@@ -11,6 +11,7 @@ ael.Component("docs_site") {
         ref.invariant("concepts_cite_pinned_sources")
         ref.invariant("private_repositories_stay_out")
         ref.invariant("indexes_list_every_concept")
+        ref.invariant("site_stays_out_of_search")
     ]
 }
 
@@ -46,10 +47,29 @@ ael.Invariant("indexes_list_every_concept") {
     scope = [ref.component("docs_site")]
 }
 
+ael.Invariant("site_stays_out_of_search") {
+    title = "検索結果に載せない"
+    statement = "配信する全 URL の応答に X-Robots-Tag: noindex, nofollow を付け、robots.txt ではクロールを禁止しない。"
+    description = "robots.txt で禁止すると、クローラーがヘッダーを読めず noindex が効かない。自動の検査はない。wrangler dev の応答ヘッダーで確かめる。"
+    category = "consistency"
+    scope = [ref.component("docs_site")]
+}
+
 ael.Decision("classify_by_what_is_built") {
     title = "作るもので分類する"
     statement = "guide/ の分類は、技術名ではなくハーネスや Web アプリなど作るもので分け、各分類の先頭に全体の構成の記事を置く。"
     rationale = "技術の分野で分けると手法が並ぶだけになり、1 つのものをどう組み立てるかが読み取れない。"
+    governs = [ref.component("docs_site")]
+}
+
+ael.Decision("noindex_by_response_header") {
+    title = "noindex はレスポンスヘッダーで付ける"
+    statement = "noindex は記事の frontmatter ではなく public/_headers で全 URL にまとめて付ける。"
+    rationale = "記事ごとの指定は新しい記事で書き忘れる。ヘッダーなら HTML 以外のファイルにも効く。"
+    rejected_alternatives = {
+        frontmatter_noindex = "全記事に必要で、書き忘れた記事が検索に載る。"
+        seo_metatags = "Blume は seo.metatags での robots の指定をエラーにする。"
+    }
     governs = [ref.component("docs_site")]
 }
 
