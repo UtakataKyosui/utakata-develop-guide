@@ -16,6 +16,7 @@ export default defineMeta({
     "llm-suggests-rules-decide-routing",
     "single-token-logprobs-as-local-classifier",
     "agent-sdk-on-actions-with-role-permissions",
+    "requirements-with-openspec-and-ael",
     "ael-contracts-in-three-gates",
     "review-test-plan-before-implementation",
     "tie-test-results-to-worktree-fingerprint",

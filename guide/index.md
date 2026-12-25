@@ -37,6 +37,7 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 
 ### 仕様と検証
 
+* [OpenSpec と AEL を Claude Code と併用して、要件と仕様を洗い出す](harness/requirements-with-openspec-and-ael.mdx) - Issue を OpenSpec の要件とシナリオに広げ、壊れると困る約束だけを AEL に移す。書き写す途中で、決まっていないことと機械で守れないことが見つかる。
 * [AEL の設計契約を編集時・コミット時・CI の 3 か所で検査する](harness/ael-contracts-in-three-gates.mdx) - コンポーネントの担当ファイルと禁止する依存を .ael/ に書き、Claude Code の hook、pre-commit、CI で同じ仕様を検査する。
 * [実装の前に、別のエージェントへテスト計画を審査させる](harness/review-test-plan-before-implementation.mdx) - 書き込みもコマンド実行もできない審査役が、Issue の受け入れ条件とテスト計画を突き合わせ、合格するまで実装を始めない。
 * [検証結果を作業ツリーの指紋に結び付けて「古い成功」を無効にする](harness/tie-test-results-to-worktree-fingerprint.mdx) - テストを実行した時点の git の状態をハッシュにして残し、その後に変更があれば成功を未検証に戻す。
