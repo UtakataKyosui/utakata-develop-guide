@@ -1,0 +1,59 @@
+---
+type: "Reference"
+title: "終了コードとエラーコードを決め、JSON で次の手まで返す"
+description: "エラーを 1 つの型に集め、終了コード、機械可読な理由、再試行の可否、次に打つコマンドを人向けと JSON の両方で出す。"
+tags: ["cli", "go", "rust", "agent-friendly", "error-handling"]
+sources:
+  - id: "rp"
+    resource: "https://github.com/UtakataKyosui/gh-review-post/blob/0a65c937a4bb9857d5fa167176111c6a4bf73b2d/internal/cliexit/cliexit.go"
+    title: "gh-review-post: cliexit パッケージ"
+  - id: "pj"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/internal/cli/errors.go#L17-L166"
+    title: "gh-pj-synker: エラー型と描画"
+  - id: "unk"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/internal/cli/errors.go#L308-L314"
+    title: "gh-pj-synker: 結果不明の扱い"
+  - id: "ry"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/error.rs"
+    title: "ryoiki: 終了コードの割り当て"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+終了コードが全部 1 で、理由が英文だけだと、スクリプトや AI エージェントは文面を読んで原因を推測するしかない。もう一度実行してよいのかも分からない。
+
+## どうやっているか
+
+エラーを 1 つの型に集め、表示は最後に 1 か所で行う。終了コードは原因の種類ごとに決める。
+
+| リポジトリ | 割り当て |
+| :---- | :---- |
+| gh-review-post | 1 一般、2 使い方、3 認証、4 入力検証、5 API |
+| gh-pj-synker | 1 実行の失敗、2 使い方、130 利用者の中止 |
+| ryoiki | 1 一般、2 jj の失敗、3 フックの失敗、4 外部ツールがない、130 中止 |
+
+gh-review-post は `AUTH_NOT_LOGGED_IN` のような安定したコードを付け、`--json` のときは標準出力へ JSON で、それ以外は標準エラーへ文で出す[^rp]。
+
+gh-pj-synker はさらに、次に実行するコマンドを引数の配列で返す。文字列を分解しなくてよいので、エージェントがそのまま実行できる[^pj]。
+
+```go
+return &Error{Exit: exitFailure, Status: statusError, Reason: "permission_denied",
+	Message:  fmt.Sprintf("This token can't %s %s.", c.verb, c.object),
+	Recovery: []Recovery{{Instruction: "Check which account and scopes gh is using",
+		Argv: []string{"gh", "auth", "status"}}}}
+```
+
+書き込みの途中で通信が切れたときは、失敗ではなく `unknown_outcome` にする。追加できたかどうかは確かめられないが、この操作は冪等なので同じコマンドを再実行してよい、と案内する[^unk]。
+
+ryoiki の `RyoikiError` も、列挙型から終了コードを決める[^ry]。
+
+## 注意点
+
+- 終了コードの意味はリポジトリの間でそろっていない。3 は gh-review-post では認証、ryoiki ではフックの失敗である。
+- GitHub が返した文は、見出しに混ぜずに別の行へ出す。gh-pj-synker では制御文字を取り除く関数も通している[^pj]。
+
+[^rp]: gh-review-post: cliexit パッケージ
+[^pj]: gh-pj-synker: エラー型と描画
+[^unk]: gh-pj-synker: 結果不明の扱い
+[^ry]: ryoiki: 終了コードの割り当て

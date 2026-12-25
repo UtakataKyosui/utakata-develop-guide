@@ -1,0 +1,63 @@
+---
+type: "Playbook"
+title: "読むだけの計画と、変更する実行を関数で分ける"
+description: "変更の内容を先に計算し、書き込みは最後の 1 段に集めることで、dry-run と本番で同じ判定を使い、途中で失敗しても壊れにくくする。"
+tags: ["cli", "go", "rust", "dry-run", "architecture"]
+sources:
+  - id: "sync"
+    resource: "https://github.com/UtakataKyosui/gh-pj-synker/blob/d447d9aae9cf7001dc0cf4c0bd3c0776c9ac91a0/internal/syncer/syncer.go#L46-L108"
+    title: "gh-pj-synker: Plan と Apply"
+  - id: "svc"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/src-tauri/src/service.rs#L1-L24"
+    title: "symbolinker: 検査・保存・リンクの順序"
+  - id: "rec"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/src-tauri/src/reconcile.rs#L33-L77"
+    title: "symbolinker: 検査と書き込みの分離"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+dry-run を `if dryRun` の分岐としてあちこちに書くと、本番と判定がずれる。複数の対象を順に変更していく処理では、3 件目で問題が見つかったときに、2 件目までの変更が残ってしまう。
+
+## どうやっているか
+
+gh-pj-synker は、GitHub の Issue と PR を Project に足す gh 拡張である。`Plan` は取得と条件の判定だけを行い、結果を `pending`、`unchanged`、`skipped`、`failed` に分ける。`Apply` は `pending` のものだけを追加する[^sync]。
+
+```go
+for i := range results {
+	r := &results[i]
+	if r.Outcome != Pending {
+		continue
+	}
+	if dryRun {
+		r.Outcome = Planned
+		continue
+	}
+	// ここで初めて AddItem を呼ぶ（以下略）
+}
+```
+
+dry-run の分岐は `Apply` の 1 か所だけなので、表示される予定と実際の判定は同じになる。
+
+symbolinker は、エージェントの設定ファイルをシンボリックリンクで切り替えるツールで、同じ分け方をファイル操作に使っている。まず全部のリンク先を検査し、状態を保存し、最後にリンクを書く。検査で失敗すれば何も変わらない[^svc]。
+
+```rust
+fn commit(layout: &Layout, state: &State) -> Result<(), SymlinkError> {
+    let active = profile_ops::active_profile(state)?;
+    check_link_targets(layout, active)?;
+    save_state(layout, state)?;
+    write_links(layout, active)
+}
+```
+
+リンクを消すときも、自分が置いたものかを確かめる。利用者が置いた同名のファイルがあればエラーにし、上書きしない[^rec]。
+
+## 注意点
+
+- 計画と実行の間に、対象が変わることはある。gh-pj-synker は追加が冪等なので、重ねて実行しても問題になりにくい。
+- 状態の保存に成功してリンクの書き込みで失敗する場合は残る。symbolinker には、保存済みの状態に合わせてリンクだけを書き直す `reconcile` がある[^svc]。
+
+[^sync]: gh-pj-synker: Plan と Apply
+[^svc]: symbolinker: 検査・保存・リンクの順序
+[^rec]: symbolinker: 検査と書き込みの分離

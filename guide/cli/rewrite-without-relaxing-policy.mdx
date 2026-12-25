@@ -1,0 +1,54 @@
+---
+type: "Reference"
+title: "コマンドの置き換えで、許可の判定を緩めない"
+description: "axvern は ls を eza に変えるような置き換えを、完全に理解できた引数だけに限り、元と置き換え後の両方を判定して厳しいほうを採る。"
+tags: ["cli", "rust", "policy", "security"]
+sources:
+  - id: "rw"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/logics/core/src/rewrite.rs#L1-L92"
+    title: "axvern: 置き換えの規則"
+  - id: "plan"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/logics/core/src/planner.rs#L50-L85"
+    title: "axvern: 判定の合成"
+  - id: "pol"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/logics/core/src/policy.rs"
+    title: "axvern: Policy の評価"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+axvern は、コマンドを登録して非同期に実行する CLI で、設定した Policy に従って許可、確認、拒否を決める。ここに「`cat` を `bat` に変える」ような便利な置き換えを入れると、二つの問題が起きる。引数の意味が変わることと、禁止したはずのコマンドが別名で通ることである。
+
+## どうやっているか
+
+置き換えは、引数の並びを全部理解できたときだけ行う。知らない引数が 1 つでもあれば、元のまま実行する[^rw]。
+
+```rust
+/// `ls [-A] [PATH]`. `ls -a` also lists `.` and `..`, so it is not mapped.
+fn ls_to_eza(args: &[String]) -> Option<Vec<String>> {
+    let (all, path) = match args {
+        [] => (false, None),
+        [a] if a == "-A" => (true, None),
+        [p] if operand(p) => (false, Some(p)),
+        [a, p] if a == "-A" && operand(p) => (true, Some(p)),
+        _ => return None,
+    };
+    // 以下略
+}
+```
+
+パスは `--` のあとに置き、`-` で始まる名前をオプションとして解釈させない[^rw]。
+
+判定は、元の計画と置き換え後の計画の両方に対して行う。許可を 0、確認を 1、拒否を 2 として、大きいほうを採る[^plan]。どちらかが拒否なら登録しない。
+
+シェルの起動は別扱いで、`sh` や `bash` などの名前は、専用の規則がない限り拒否する。普通の許可規則に一致しても通らない[^pol]。
+
+## 注意点
+
+- 名前で見分けるので、シェルを呼ぶ別のコマンドは捕まえられない。包むコマンドには別の規則が要るとコメントにある[^pol]。README にも、Policy は OS の sandbox ではないと書かれている。
+- 置き換えは既定では無効で、設定で有効にした規則だけが働く[^rw]。
+
+[^rw]: axvern: 置き換えの規則
+[^plan]: axvern: 判定の合成
+[^pol]: axvern: Policy の評価

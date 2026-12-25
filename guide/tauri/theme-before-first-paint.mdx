@@ -1,0 +1,52 @@
+---
+type: "Playbook"
+title: "設定を読んでからウィンドウを作り、起動時のテーマのちらつきをなくす"
+description: "ウィンドウを tauri.conf.json で作らず setup の中で作り、保存済みのテーマを初期化スクリプトで最初の描画より前に適用する。"
+tags: ["tauri", "theme", "ui", "startup"]
+sources:
+  - id: "lib"
+    resource: "https://github.com/UtakataKyosui/tauri-mcp-app-template/blob/79c5ce19deec85c099af6e5790694dc4d92d6188/src-tauri/src/lib.rs#L14-L44"
+    title: "tauri-mcp-app-template: ウィンドウの生成"
+  - id: "theme"
+    resource: "https://github.com/UtakataKyosui/tauri-mcp-app-template/blob/79c5ce19deec85c099af6e5790694dc4d92d6188/src-tauri/src/theme.rs"
+    title: "tauri-mcp-app-template: テーマの設定"
+  - id: "conf"
+    resource: "https://github.com/UtakataKyosui/tauri-mcp-app-template/blob/79c5ce19deec85c099af6e5790694dc4d92d6188/src-tauri/tauri.conf.json#L13"
+    title: "tauri-mcp-app-template: ウィンドウの定義"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+テーマを React の初期化後に適用すると、ダークモードでも一瞬だけ白い画面が見える。`tauri.conf.json` に書いたウィンドウは保存済みの設定を読む前に作られるので、Rust 側の設定も間に合わない。
+
+## どうやっているか
+
+`setup` の中で設定を読み、そのあとにウィンドウを作る（抜粋）[^lib]。
+
+```rust
+.setup(move |app| {
+    let setting = theme::load_theme(app.handle());
+    app.manage(ThemeState::new(setting));
+
+    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
+        .theme(setting.to_window_theme())
+        .initialization_script(theme::initialization_script(setting))
+        .build()?;
+    Ok(())
+})
+```
+
+`theme` はウィンドウ枠など OS 側の外観を決め、`initialization_script` はページのスクリプトより先に `html` 要素へ `light` か `dark` のクラスを付ける。要素がまだないときは、`MutationObserver` で現れるのを待つ[^theme]。
+
+「OS に合わせる」は `None` で表す。`tauri::Theme` に該当する値がないので、独自の列挙型を作り、ウィンドウのテーマを固定しないという意味で `None` に変えている[^theme]。
+
+## 注意点
+
+- `set_theme` のコマンドは、適用後のテーマを返さない。反映前に問い合わせると古い値が返ることがあるため、画面側は `prefers-color-scheme` から読む、とコメントにある[^theme]。
+- `tauri.conf.json` の `windows` は空の配列にしてある[^conf]。同じ `main` の定義を残すとラベルが重複する（推測）。
+- 起動して見た目を確かめてはいない。
+
+[^lib]: tauri-mcp-app-template: ウィンドウの生成
+[^theme]: tauri-mcp-app-template: テーマの設定
+[^conf]: tauri-mcp-app-template: ウィンドウの定義

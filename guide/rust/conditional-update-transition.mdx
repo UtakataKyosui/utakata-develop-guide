@@ -1,0 +1,44 @@
+---
+type: "Playbook"
+title: "条件付き UPDATE の件数で状態遷移を判定し、副作用を 1 回だけ起こす"
+description: "「未完了なら完了にする」更新の件数が 1 のときだけ在庫を減らし、同時実行や二重送信でも在庫が二重に減らないようにする。"
+tags: ["rust", "database", "transaction", "concurrency"]
+sources:
+  - id: "action"
+    resource: "https://github.com/UtakataKyosui/vercel-container-rust-backend-server/blob/099053b1020fbda7bd4fce8074bc400469e45b66/src/actions/task_completion.rs#L13-L95"
+    title: "vercel-container-rust-backend-server: task_completion.rs"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+タスクの完了と同時に在庫を減らす処理で、「読んで、未完了なら更新する」と書くと、同時に来た 2 つのリクエストが両方とも未完了と読み、在庫が 2 回減る。
+
+## どうやっているか
+
+更新文の条件に「今は逆の状態である」を含め、更新できた件数で自分が遷移させたかどうかを知る[^action]。
+
+```rust
+/// Only the transition itself returns true, so stock moves exactly once per completion.
+async fn flip_completed(user_id: u64, id: u64, completed: bool) -> laravel::Result<bool> {
+    let affected = update!(
+        Task::query().filter(Task::user_id.eq(user_id) & Task::id.eq(id) & Task::completed.eq(!completed)) {
+            completed,
+        }
+    )
+    .await?;
+
+    Ok(affected == 1)
+}
+```
+
+在庫の側も同じ考え方で、`stock` が必要数以上という条件を付けて減算する。件数が 0 なら、在庫を数えない品物なのか、その間に不足したのかを調べ、不足ならエラーを返す[^action]。全体は 1 つのトランザクションなので、途中でエラーになれば完了の印も戻る。
+
+複数の品物を減らす順序は、品物の ID でそろえている。順序がばらばらだと、2 つの完了処理が互いのロックを待ち合うことがあるためである[^action]。
+
+## 注意点
+
+- トランザクションの前にも在庫や先行タスクの確認があるが、これは利用者に理由を伝えるためのものである。正しさは条件付きの更新が守っている。
+- 完了の取り消しも同じ関数を逆向きに使うので、在庫の戻しも 1 回だけになる。
+
+[^action]: vercel-container-rust-backend-server: task_completion.rs

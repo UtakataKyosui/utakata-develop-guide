@@ -1,0 +1,72 @@
+---
+type: "Playbook"
+title: "tauri-specta の bindings.ts をコミットし、古くなったら CI で落とす"
+description: "Rust のコマンド定義から TypeScript を生成し、再生成した結果との差分をテストか git diff で検査して、登録漏れや更新忘れを防ぐ。"
+tags: ["tauri", "specta", "typescript", "codegen", "ci"]
+sources:
+  - id: "builder"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/src-tauri/src/specta_bindings.rs"
+    title: "tauri-app-template: コマンド登録の正本"
+  - id: "bin"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/src-tauri/src/bin/gen-bindings.rs"
+    title: "tauri-app-template: 生成専用バイナリ"
+  - id: "ci"
+    resource: "https://github.com/UtakataKyosui/tauri-app-template/blob/ff0f7d8c26657a745afac7a29e3df4a49ae42a3d/.github/workflows/ci.yml#L165-L178"
+    title: "tauri-app-template: 差分検査"
+  - id: "test"
+    resource: "https://github.com/UtakataKyosui/symbolinker/blob/ea868817194c2e62aec440e74696e4576af0e107/src-tauri/src/lib.rs#L70-L100"
+    title: "symbolinker: 一致テスト"
+  - id: "mcp"
+    resource: "https://github.com/UtakataKyosui/tauri-mcp-app-template/blob/79c5ce19deec85c099af6e5790694dc4d92d6188/src-tauri/src/lib.rs#L45-L63"
+    title: "tauri-mcp-app-template: テストからの生成"
+  - id: "maki"
+    resource: "https://github.com/UtakataKyosui/makimono/blob/0e3b0e13a6b34e19845062a6d837546a5e3ca2b0/src-tauri/src/specta_bindings.rs"
+    title: "makimono: makimono のコマンド登録"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+`invoke("save_note", ...)` を文字列で呼ぶと、コマンド名や引数の間違いは実行するまで分からない。`tauri-specta` で型付きの関数を生成すれば防げるが、`bindings.ts` をコミットする運用では更新忘れが起きる。
+
+## どうやっているか
+
+コマンドの登録を `typed_builder()` のような 1 つの関数にまとめ、アプリの起動と TypeScript の生成の両方で使う[^builder]。登録した一覧と生成元が同じなので、片方だけ増えることがない。
+
+生成の入口は、リポジトリによって違う。
+
+| リポジトリ | 生成の入口 | 古さの検出 |
+| :---- | :---- | :---- |
+| tauri-app-template、makimono | GUI を起動しない `gen-bindings` バイナリ | tauri-app-template は CI で再生成して `git diff --exit-code` |
+| symbolinker | デバッグ起動か `--ignored` を付けたテスト | 一時ディレクトリに生成し、コミット済みと比べるテスト |
+| tauri-mcp-app-template | `cargo test` | テストがファイルを上書きする。比較はしない |
+
+symbolinker の方法は、検査のときに作業ツリーを書き換えない（抜粋）[^test]。
+
+```rust
+#[test]
+fn committed_bindings_match_the_registered_commands() {
+    let out = tempfile::tempdir().unwrap();
+    let generated = out.path().join("bindings.ts");
+    specta_builder().export(Typescript::default(), &generated)
+        .expect("failed to export typescript bindings");
+    let committed = std::fs::read_to_string(BINDINGS_PATH).expect("...");
+    assert_eq!(std::fs::read_to_string(generated).unwrap(), committed,
+        "src/bindings.ts is stale; run the app in debug to regenerate it");
+}
+```
+
+テンプレートの CI は、失敗時に直し方のコマンドを `::error::` で出す[^ci]。
+
+## 注意点
+
+- イベントを使わない構成では、生成物に未使用の変数が残って型検査に引っかかる。テンプレートはどちらも、生成時のヘッダーに `// @ts-nocheck` を入れて避けている[^bin][^mcp]。
+- デスクトップ専用のコマンドはモバイルのビルドに存在しない。テンプレートでは `#[cfg(desktop)]` と `#[cfg(mobile)]` で登録の関数を分けている[^builder]。makimono も同じ登録ファイルを使っている[^maki]。
+- `i64` は既定の扱いのままにせず、テンプレートでは `number` として出力している[^bin]。2 の 53 乗を超える値を渡すと精度が落ちる。
+
+[^builder]: tauri-app-template: コマンド登録の正本
+[^bin]: tauri-app-template: 生成専用バイナリ
+[^ci]: tauri-app-template: 差分検査
+[^test]: symbolinker: 一致テスト
+[^mcp]: tauri-mcp-app-template: テストからの生成
+[^maki]: makimono: makimono のコマンド登録

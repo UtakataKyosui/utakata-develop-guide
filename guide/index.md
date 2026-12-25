@@ -28,3 +28,32 @@ UtakataKyosui が個人開発で使っているテクニックを、公開リポ
 * [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する](dev-environment/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
 * [moon でタスクの依存関係を持ち、人と CI とエージェントの入口を揃える](dev-environment/moon-task-graph.mdx) - Turborepo から移したときの設定の対応と、検査をまとめた qualities プロジェクトを moon run で呼ぶ使い方。
 * [セルフホストのアプリ群を、1 つの Postgres にロールと DB を分けて同居させる](dev-environment/self-hosted-apps-on-one-postgres.mdx) - Docker Compose で複数の OSS を動かすとき、Postgres は 1 つにまとめ、初回起動のスクリプトでアプリごとのロールと論理 DB を作る。
+
+## Rust とバックエンド
+
+* [OpenAPI のスナップショットをコミットし、テストで古さを検出する](rust/openapi-snapshot-test.mdx) - ハンドラーから生成した OpenAPI をリポジトリに置き、コードと食い違ったら通常のテストを失敗させて、フロントの生成コードが古くなるのを防ぐ。
+* [derive と inventory で Rust の型を集め、TypeScript の型と Zod を生成する](rust/derive-and-inventory-typescript.mdx) - GearMesh は derive マクロで型の情報を inventory に登録し、型の一覧を手で書かずに Branded Type と Zod スキーマまで書き出す。
+* [Protobuf の生成型をアダプターに閉じ込め、復号と同時に検証する](rust/protocol-adapter.mdx) - 生成型を 1 つのモジュールの外へ出さず、受け取ったバイト列を検証済みのドメイン型に変えてから渡す。
+* [フレームワークのエラー応答をミドルウェアで RFC 9457 にそろえる](rust/problem-details-middleware.mdx) - Loco が返すエラー本文は差し替えられないため、ルーター全体を 1 つのミドルウェアで包み、/api/ 以下の 4xx と 5xx を application/problem+json に変換する。
+* [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする](rust/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
+* [条件付き UPDATE の件数で状態遷移を判定し、副作用を 1 回だけ起こす](rust/conditional-update-transition.mdx) - 「未完了なら完了にする」更新の件数が 1 のときだけ在庫を減らし、同時実行や二重送信でも在庫が二重に減らないようにする。
+* [Verus の証明と出荷コードが同じ本文であることを CI で確かめる](rust/verus-proof-sync.mdx) - 証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。
+* [配送や再送の設計を、TypeScript のモデルで全状態探索する](rust/model-check-delivery-with-tla.mdx) - メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。
+
+## Tauri
+
+* [tauri-specta の bindings.ts をコミットし、古くなったら CI で落とす](tauri/generated-bindings-drift-check.mdx) - Rust のコマンド定義から TypeScript を生成し、再生成した結果との差分をテストか git diff で検査して、登録漏れや更新忘れを防ぐ。
+* [ロジックを Tauri に依存しないクレートに分け、コマンドは薄くする](tauri/core-crate-without-tauri.mdx) - ドメインの処理を Tauri 非依存のクレートに置き、コマンドは State の取り出しと呼び出しだけにして、ウィンドウなしでテストできるようにする。
+* [同じ JSON を Rust と TypeScript のテストで読み、IPC の形をそろえる](tauri/ipc-contract-shared-fixtures.mdx) - IPC の要求・応答・イベント・エラーを JSON の fixture にし、Rust の DTO と TypeScript の型の両方のテストで読んで、ずれを検出する。
+* [設定を読んでからウィンドウを作り、起動時のテーマのちらつきをなくす](tauri/theme-before-first-paint.mdx) - ウィンドウを tauri.conf.json で作らず setup の中で作り、保存済みのテーマを初期化スクリプトで最初の描画より前に適用する。
+* [Android のアラームを保存しておき、再起動後に登録し直す](tauri/android-alarm-survives-reboot.mdx) - AlarmManager の登録は端末の再起動で消えるため、内容を SharedPreferences に保存し、起動完了の通知を受けて次の発火時刻を計算し直す。
+* [invoke の失敗を種類ごとの型に分け、確信のないものは unknown にする](tauri/classify-ipc-rejections.mdx) - tauri-invoke-binding は invoke の例外を判別可能な型に変え、Rust のエラーと通信層の失敗を分け、根拠の弱い判定を区別して書いている。
+
+## CLI と gh 拡張
+
+* [CLI から親シェルのディレクトリを移動させる](cli/shell-integration-cd.mdx) - 子プロセスは親シェルの作業ディレクトリを変えられないため、移動先を目印付きで出力し、init で配るシェル関数が読んで cd する。
+* [終了コードとエラーコードを決め、JSON で次の手まで返す](cli/structured-errors-and-exit-codes.mdx) - エラーを 1 つの型に集め、終了コード、機械可読な理由、再試行の可否、次に打つコマンドを人向けと JSON の両方で出す。
+* [読むだけの計画と、変更する実行を関数で分ける](cli/plan-then-apply.mdx) - 変更の内容を先に計算し、書き込みは最後の 1 段に集めることで、dry-run と本番で同じ判定を使い、途中で失敗しても壊れにくくする。
+* [git を子プロセスで呼ぶときに、環境・時間・出力量を縛る](cli/hardened-subprocess.mdx) - 継承した GIT_ 変数、認証の入力待ち、終わらない処理、大きすぎる出力を 1 つの実行関数でまとめて防ぐ。
+* [gh 拡張を、タグの push だけで各 OS 向けに配布する](cli/gh-extension-release.mdx) - Go の拡張は cli/gh-extension-precompile に任せ、それ以外の言語では gh が探す名前のバイナリをリリースに添付する。
+* [コマンドの置き換えで、許可の判定を緩めない](cli/rewrite-without-relaxing-policy.mdx) - axvern は ls を eza に変えるような置き換えを、完全に理解できた引数だけに限り、元と置き換え後の両方を判定して厳しいほうを採る。

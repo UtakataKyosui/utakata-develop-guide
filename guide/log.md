@@ -3,4 +3,7 @@
 ## 2026-12-25
 * **Creation**: [CI とリリース](ci/index.md) に 9 件を追加した。
 * **Creation**: [開発環境](dev-environment/index.md) に 8 件を追加した。
+* **Creation**: [Rust とバックエンド](rust/index.md) に 8 件を追加した。
+* **Creation**: [Tauri](tauri/index.md) に 6 件を追加した。
+* **Creation**: [CLI と gh 拡張](cli/index.md) に 6 件を追加した。
 * **Initialization**: OKF v0.3 の書き方に沿った bundle として目次と履歴を置いた。

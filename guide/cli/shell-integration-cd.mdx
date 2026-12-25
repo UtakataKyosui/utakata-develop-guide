@@ -1,0 +1,63 @@
+---
+type: "Playbook"
+title: "CLI から親シェルのディレクトリを移動させる"
+description: "子プロセスは親シェルの作業ディレクトリを変えられないため、移動先を目印付きで出力し、init で配るシェル関数が読んで cd する。"
+tags: ["cli", "rust", "shell", "jujutsu"]
+sources:
+  - id: "init"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/commands/init.rs#L33-L98"
+    title: "ryoiki: シェル関数の出力"
+  - id: "emit"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/output.rs#L144-L147"
+    title: "ryoiki: 目印の出力"
+  - id: "enter"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/commands/enter.rs"
+    title: "ryoiki: enter コマンド"
+  - id: "hooks"
+    resource: "https://github.com/UtakataKyosui/ryoiki/blob/4d7fd2ba425e8446378fb33c8831b5fbddfacf33/src/hooks.rs"
+    title: "ryoiki: フックの実行"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+ryoiki は jj の workspace を作り、そこへ移動するための CLI である。ところが、CLI の中で `chdir` しても、変わるのは自分のプロセスだけで、呼び出したシェルは元の場所に残る。
+
+## どうやっているか
+
+CLI は移動せず、行き先を目印の付いた行で標準出力に書く[^emit]。
+
+```rust
+pub fn emit_cd(path: &std::path::Path) {
+    println!("RYOIKI:CD:{}", path.display());
+}
+```
+
+`ryoiki init bash` は、同じ名前のシェル関数を出力する。関数は本物の CLI に `--shell-output` を付けて呼び、目印の行だけを取り除いて `cd` する。残りの行は、そのまま画面に出す（抜粋）[^init]。
+
+```bash
+ryoiki() {
+  local _output _exit _cd_path
+  _output="$(command ryoiki --shell-output "$@" 2>&1)"
+  _exit=$?
+  _cd_path="$(printf '%s\n' "$_output" | grep '^RYOIKI:CD:' | tail -1 | cut -d: -f3-)"
+  printf '%s\n' "$_output" | grep -v '^RYOIKI:'
+  if [[ $_exit -ne 0 ]]; then return $_exit; fi
+  if [[ -n "$_cd_path" ]]; then builtin cd "$_cd_path"; fi
+}
+```
+
+bash、zsh、fish、nushell の 4 つに対応し、設定ファイルから `init` の出力を読み込んで使う。シェル関数を入れていないときは、`enter` は行き先のパスを普通に表示する[^enter]。
+
+移動の前後には `pre-enter` と `post-enter` のフックも動き、workspace の名前やパスは `RYOIKI_` で始まる環境変数で渡る[^hooks]。
+
+## 注意点
+
+- 関数は出力を全部受け取ってから表示する。時間のかかるコマンドでも、途中経過は見えない。
+- `2>&1` で標準エラーもまとめるので、呼ぶ側で標準エラーだけを分けることはできなくなる。
+- 目印と同じ文字列で始まる行をフックが出力すると、移動先として読まれる。
+
+[^init]: ryoiki: シェル関数の出力
+[^emit]: ryoiki: 目印の出力
+[^enter]: ryoiki: enter コマンド
+[^hooks]: ryoiki: フックの実行

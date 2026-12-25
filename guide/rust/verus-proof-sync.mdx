@@ -1,0 +1,53 @@
+---
+type: "Reference"
+title: "Verus の証明と出荷コードが同じ本文であることを CI で確かめる"
+description: "証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。"
+tags: ["rust", "verus", "formal-verification", "ci"]
+sources:
+  - id: "proof"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/qualities/verus/budget.rs"
+    title: "axvern: Verus の証明"
+  - id: "shipped"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/logics/core/src/results.rs#L197-L204"
+    title: "axvern: 出荷する関数"
+  - id: "check"
+    resource: "https://github.com/UtakataKyosui/axvern/blob/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/qualities/scripts/verus_check.py"
+    title: "axvern: 一致検査のスクリプト"
+  - id: "ci"
+    resource: "https://github.com/UtakataKyosui/axvern/tree/65b6c6d3bd24cbaae9ff7a7c8d3650c76ce78e54/.github/workflows"
+    title: "axvern: CI の設定"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T04:30:00Z" }
+---
+
+## 何を解決するか
+
+Verus で証明した関数を本体とは別のファイルに置くと、本体だけを直しても証明は通り続ける。証明は通っているのに、出荷するコードについては何も言えていない状態になる。
+
+## どうやっているか
+
+axvern では、保存容量の上限を計算する `clamp_budget` を証明の対象にしている。空き容量を使い切らないことを `ensures` に書き、関数の本文を目印で囲む[^proof]。
+
+```rust
+// verus-sync: begin clamp_budget
+if free < BUDGET_MIN_FREE {
+    return None;
+}
+let room = free - BUDGET_RESERVE;
+Some(if wanted < room { wanted } else { room })
+// verus-sync: end clamp_budget
+```
+
+本体の `results.rs` にも同じ目印と本文がある[^shipped]。`verus_check.py` は両方から目印の間を取り出し、空白を除いて比べる。片方にしかない目印や、同じ名前なのに値の違う `u64` の定数も失敗にする。食い違いがなければ Verus を実行する[^check]。
+
+CI では Verus のリリースをバージョンと SHA-256 で固定し、環境変数 `AXVERN_REQUIRE_VERUS` を付けて実行する[^ci]。この変数がないと、Verus の入っていない環境では一致の検査だけで成功になる[^check]。CI で証明が黙って飛ばされるのを防いでいる。
+
+## 注意点
+
+- 証明できるのは、切り出した純粋な計算だけである。空き容量を測る処理や、測ったあとに他のプロセスが容量を使う場合は含まない。
+- 本文を 2 か所に書く方式なので、対象は小さい関数に向く。
+- この環境で証明は実行していない。動作は未確認。
+
+[^proof]: axvern: Verus の証明
+[^shipped]: axvern: 出荷する関数
+[^check]: axvern: 一致検査のスクリプト
+[^ci]: axvern: CI の設定
