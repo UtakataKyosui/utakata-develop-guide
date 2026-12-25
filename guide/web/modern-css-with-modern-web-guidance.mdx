@@ -1,0 +1,97 @@
+---
+type: Playbook
+title: "modern-web-guidance をエージェントに引かせて CSS を書く"
+description: "Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。"
+tags: ["css", "claude-code", "agent-skills", "browser-support"]
+sources:
+  - id: "skill"
+    resource: "https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/skills/modern-web-guidance/SKILL.md#L15-L100"
+    title: "modern-web-guidance SKILL.md"
+  - id: "readme"
+    resource: "https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/README.md#L478-L666"
+    title: "modern-web-guidance README（設定、導入、テレメトリ）"
+  - id: "light-dark"
+    resource: "https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/skills/modern-web-guidance/guides/visual-design/dark-mode.md#L197-L200"
+    title: "modern-web-guidance dark-mode ガイドの light-dark() の対応状況"
+  - id: "starting-style"
+    resource: "https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/skills/modern-web-guidance/guides/ui-behaviors/animate-element-entry-exit.md"
+    title: "modern-web-guidance animate-element-entry-exit ガイド"
+  - id: "support"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/design/v2/browser-support.md"
+    title: "Utakata-UI v2 の対応ブラウザーと CSS フォールバック"
+  - id: "button"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/packages/react/src/styles/styles.css#L63-L83"
+    title: "Utakata-UI styles.css（light-dark() の使用箇所）"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T09:00:00Z" }
+---
+
+## 解決すること
+
+エージェントに CSS を任せると、学習した時点の書き方が出てくる。親の状態を JavaScript のクラスで管理したり、もう要らないフォールバックを足したりする。逆に、対応の浅い機能を断りなく使うこともある。
+
+[modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance) は、こうした判断の材料をエージェントに渡す Skill と CLI である。Google Chrome、Microsoft Edge、Mozilla Firefox、MDN のチームが管理し、機能ごとの書き方、対応ブラウザー、フォールバックを 1 つのガイドにまとめている。
+
+2026-12-25 の時点で、公開リポジトリにこの Skill を入れたものはない。以下は、ガイドを読み、CLI を手元で動かして組み立てた運用案である。
+
+## 導入する
+
+Claude Code では、配布元のマーケットプレイスから入れる。`claude-plugins-official` にある版は更新が止まり、`v0.0.194` のまま残っている。[^readme]
+
+```text
+/plugin marketplace add GoogleChrome/modern-web-guidance
+/plugin install modern-web-guidance@googlechrome
+```
+
+CLI は利用状況を送信する。検索語も対象なので、社内の名称を検索語に入れない。送信を止めるなら、プロジェクトの `.mwgrc` に次を書いてコミットする。環境変数 `DISABLE_TELEMETRY=1` でも止まる。[^readme]
+
+```json
+{ "telemetry": false }
+```
+
+## 検索、取得、照合の順で使う
+
+1 回の検索では 1 つの機能だけを、2〜5 語の英語で探す。フレームワーク名や画面の名前は結果を濁らせるので入れない。見つかったガイドを取得し、実装したあとでもう一度ガイドと突き合わせる。[^skill]
+
+```sh
+npx -y modern-web-guidance@latest search "design token theming"
+npx -y modern-web-guidance@latest retrieve "css,dark-mode"
+```
+
+この検索を実行すると 10 件が返り、先頭は `design-token-reactivity`、次が CSS 全般の `css` だった。スタイルの構成に触れる作業では、個別のガイドと一緒に `css` も取得する。
+
+## 対応ブラウザーの方針を先に書く
+
+ガイドは、Baseline Widely available の機能をフォールバックなしで使ってよいものとして扱う。それ以外は、ガイドのフォールバックに従う。プロジェクトに独自の下限があるなら `AGENTS.md` か `CLAUDE.md` に書いておくと、エージェントがその条件で判断できる。[^skill]
+
+Utakata-UI の下限は Chrome と Edge が 120、Firefox が 128、Safari が 17.2 である。[^support] エージェント向けに書くなら、次のようになる。
+
+```md
+**Browser Support:** Chrome/Edge 120, Firefox 128, Safari 17.2 以上。
+下限で動かない機能は @supports で囲み、未対応時の表示を先に書く。
+ポリフィルは追加しない。
+```
+
+書いておかないと、Baseline の区分だけで判断されてしまう。`light-dark()` は Widely available だが、動くのは Chrome 123、Safari 17.5 からで、Utakata-UI の下限に届かない。[^light-dark] 実際のコードは `@supports (color: light-dark(#000, #fff))` で囲んである。[^button] 一般論に従ってこの囲みを外すと、下限のブラウザーで背景色の指定が効かなくなる。
+
+`@starting-style` も同じように下限と比べる。Firefox 129、Safari 17.5 からなので、使うなら「演出が出なくても操作できる」形にする。`transition-behavior: allow-discrete` は `transition` の短縮形に混ぜず、別の宣言に分ける。混ぜると、古いブラウザーが `transition` 全体を無視する。[^starting-style]
+
+## 既存の CSS を調べるとき
+
+`legacy-scan` は、置き換えられる古い書き方を機械的に探す。
+
+```sh
+npx -y modern-web-guidance@latest legacy-scan src --json
+```
+
+公開リポジトリ 4 件で実行したところ、CSS への指摘はどれも 0 件だった。指摘が出たのは void-portfolio の 5 件で、すべて JavaScript の `[...items].sort()` を `toSorted()` に替える提案である。
+
+0 件は「直すところがない」という意味にならない。`legacy-scan` が見るのはガイド全体の約 20% に限られる。[^skill] 実際、`css` ガイドと void-portfolio を読み比べると、指摘に出なかった改善点が見つかった（[レイヤーと詳細度の記事](layered-css-with-low-specificity.mdx)に書いた）。設計の見直しには、`css` ガイドを取得して読ませるほうを使う。
+
+指摘が出たときは、結果に付いてくる `keepWhen` と `dropWhen` の条件で選別する。フォールバックとして残してあるコードも引っかかるため、0 件にすることを目標にしない。[^skill]
+
+[^skill]: modern-web-guidance SKILL.md
+[^readme]: modern-web-guidance README（設定、導入、テレメトリ）
+[^light-dark]: modern-web-guidance dark-mode ガイドの light-dark() の対応状況
+[^starting-style]: modern-web-guidance animate-element-entry-exit ガイド
+[^support]: Utakata-UI v2 の対応ブラウザーと CSS フォールバック
+[^button]: Utakata-UI styles.css（light-dark() の使用箇所）
