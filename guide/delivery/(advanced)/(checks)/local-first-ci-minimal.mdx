@@ -1,0 +1,61 @@
+---
+type: "Playbook"
+title: "ローカルファースト検証で CI を必要な品質ゲートに絞る"
+description: "手元とCIの検証を同じ入口にし、重い検査を移動してもマージ候補の安全性を失わないようにする。"
+tags: ["ci","git","merge-queue","agent","quality"]
+sources:
+  - id: "gist"
+    resource: "https://gist.github.com/satellitex/2ea605f30f225bb94a77af0d22b2870f"
+    title: "satellitex: Local-first / CI-minimal 運用指針"
+  - id: "hooks"
+    resource: "https://github.com/git/git/blob/b8df996a24bc06948c56486b388fbc1434fcb18b/Documentation/githooks.adoc"
+    title: "Git githooks documentation"
+  - id: "required"
+    resource: "https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks.md"
+    title: "GitHub required status checks"
+  - id: "events"
+    resource: "https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/actions/reference/workflows-and-actions/events-that-trigger-workflows.md"
+    title: "GitHub Actions event reference"
+  - id: "queue"
+    resource: "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue"
+    title: "GitHub merge queue"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## なぜ検証をローカルへ移すのか
+
+Agentが短い間隔で変更をpushすると、全ジョブを何度も実行するCIの費用と待機時間が増える。satellitexのLocal-first / CI-minimalは、フィードバックをローカルへ移し、独立検証を重要な段階に集中させる個人の提案である。公式規格ではない。[^gist]
+
+既存ガイドの「同じverifyを手元・CIで呼ぶ」「分類できない差分では全検査にする」という方針を維持し、**必要な独立検証は減らさない**。
+
+| 段階 | 検証する内容 |
+| :---- | :---- |
+| 編集・commit | 変更箇所の整形、lint、単体テスト |
+| pre-push | push対象SHAと同一の内容をクリーンなworktreeで検査 |
+| PR・merge候補 | 依存範囲の検査、契約、重要導線、認証・DB・権限・決済などの高リスク変更 |
+| release | 検証したSHAから作った成果物を確認して配布 |
+| 定期 | 重い解析・脆弱性・依存・未分類変更の監査、コストの評価 |
+
+Git hookはローカルで回避可能であり、成功の自己申告は必須CIの代わりにならない。[^hooks] Agentの報告も対象SHA、検証時の環境、終了コードで評価する。
+
+## 必須チェックを維持する
+
+1. 検証内容は関連パッケージの依存先を含める。ファイル移動、削除、未知のファイル、Git差分を取得できない場合は全検査へ戻す。
+2. 必須ワークフロー自体をpathsでスキップせず、固定した集約ジョブで予定されたジョブの成功を確かめる。予想外のskip/failure/cancelは不合格にする。[^required]
+3. merge queueを利用するときはmerge_groupイベントで候補を検査し、キューを迂回できない規則を整える。利用しない場合はPRのマージ候補で必要な検証を行う。[^events][^queue]
+4. CI設定や検査ルールの変更には独立したレビューを行い、信頼できないPRコードに本番シークレットを渡さない。
+5. 配布は検証通過したコミット・成果物に限定する。
+
+## 運用の導入
+
+初期は現行のCIを残したままrunner時間、PRマージまでの時間、pre-pushの待ち時間、未検出の欠陥を計測する。並行して差分分類をshadow実行し、代表的な正常PRと意図的に失敗するテスト用変更で結果を比較する。低リスクの重複から段階的に縮小し、見逃しや計測の破綻が生じた場合は元に戻す。
+
+コスト削減率だけでなく、p50/p95のフィードバック時間・マージ単位のrunner時間・検出漏れ・ルールの保守負担を評価する。ガイドの推奨は、GitHubの制約やリポジトリのリスクに合わせて個別に決定することである。
+
+→ [差分分類のfail-closed](../../(basics)/(checks)/fail-closed-change-detection.mdx)、[集約ジョブ](../../(basics)/(checks)/aggregate-required-check.mdx)、[検証済みSHAの配備](../../(basics)/(release)/deploy-verified-commit.mdx)。
+
+[^gist]: [satellitex: Local-first / CI-minimal 運用指針](https://gist.github.com/satellitex/2ea605f30f225bb94a77af0d22b2870f)
+[^hooks]: [Git githooks documentation](https://github.com/git/git/blob/b8df996a24bc06948c56486b388fbc1434fcb18b/Documentation/githooks.adoc)
+[^required]: [GitHub required status checks](https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks.md)
+[^events]: [GitHub Actions event reference](https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/content/actions/reference/workflows-and-actions/events-that-trigger-workflows.md)
+[^queue]: [GitHub merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)

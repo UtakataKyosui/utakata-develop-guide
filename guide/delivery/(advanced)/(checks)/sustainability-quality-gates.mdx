@@ -1,0 +1,135 @@
+---
+type: "Playbook"
+title: "Web サステナビリティを性能予算と品質ゲートで検証する"
+description: "転送量・Core Web Vitals・操作性・排出量推計を分け、同じ条件の計測と継続改善を CI と Agent の検証に組み込む。"
+tags: ["sustainability","quality-assurance","performance-budget","lighthouse","accessibility","ci"]
+sources:
+  - id: "wsg"
+    resource: "https://www.w3.org/TR/2026/NOTE-web-sustainability-guidelines-20261214/"
+    title: "W3C Web Sustainability Guidelines (2026-12-14 Group Note)"
+  - id: "model"
+    resource: "https://sustainablewebdesign.org/estimating-digital-emissions/"
+    title: "Sustainable Web Design Model v4"
+  - id: "rating"
+    resource: "https://sustainablewebdesign.org/digital-carbon-ratings/"
+    title: "Sustainable Web Design Digital Carbon Ratings"
+  - id: "lhci"
+    resource: "https://github.com/GoogleChrome/lighthouse-ci/blob/57e41e17dc19fb832a4e43c642cdfca0d30f3899/docs/configuration.md"
+    title: "Lighthouse CI configuration"
+  - id: "vitals"
+    resource: "https://web.dev/articles/vitals"
+    title: "Core Web Vitals"
+generated: { by: "chatgpt", at: "2026-12-25T15:41:00Z" }
+---
+
+## 設計原則を回帰検査につなぐ
+
+[Web Sustainability Guidelines と UI/UX](../../../web-app/(basics)/(ui)/sustainable-ui-ux-design.mdx) で設計の判断基準を決めた後、変更によって不必要な負荷や操作上の問題が増えていないか調べる。WSG には UX、Web 開発、ホスティング、製品管理にまたがる指針があり、環境・社会・経済的な価値を考慮する。[^wsg]
+
+測定可能な指標と人が判断する項目を分ける。CO2e の推計値や Lighthouse のスコアだけで Web サステナビリティ全体を判断しない。
+
+## 品質指標
+
+| 指標 | 測り方 | 使う段階 |
+| :---- | :---- | :---- |
+| 転送量（全体・JS・画像・フォント） | production build と実ページの HTTP 転送を測る | PR |
+| リクエスト数、重複取得、キャッシュ | 同じ操作の cold / warm で HAR やブラウザの計測 | PR、定期 |
+| 読込、応答、UI の安定性 | Lighthouse のラボ測定、実環境の Core Web Vitals | PR、運用 |
+| 操作回数、達成時間、エラー | E2E、手動ユーザビリティ評価 | 画面変更 |
+| アクセシビリティ | axe 等による自動検査 + キーボード、支援技術、目視 | PR、人による評価 |
+| 描画・アニメーション | トレース、reduced-motion、画像回帰 | 画面変更 |
+| 環境負荷 | データ転送等から SWDM で推計、必要に応じ実測 | 定期、比較 |
+| インフラ | DB クエリ、バックグラウンド処理、リソース、キャッシュ | 運用 |
+
+Core Web Vitals の良好な目標値は実利用時の 75 パーセンタイルを端末区分ごとに LCP 2.5 秒以下、INP 200 ms 以下、CLS 0.1 以下とする。[^vitals] Lighthouse の単発ラボ測定を実利用の INP や分位点と同一視しない。CI では再現可能なラボ条件、実環境では集約した計測を使う。
+
+## 性能予算（Performance Budget）を決める
+
+1. 対象画面と代表操作（初回表示、再訪問、検索、登録）のシナリオを固定する。
+2. production build、ブラウザ版、機器・ネットワーク・キャッシュ、ログイン状態、テストデータを固定し、複数回測定する。
+3. 次の表のように改善前の baseline を記録し、機能要件と両立する上限を設定する。
+4. 予算を超過する PR には原因、影響、代替案、明示的な期限付き例外を要求する。予算の数字だけを変更して通さない。
+
+| 対象（例） | 仮の上限 | 単位 |
+| :---- | :---- | :---- |
+| 一覧の初回転送量 | 500,000 | bytes |
+| 初期 JavaScript 転送量 | 200,000 | bytes |
+| リクエスト数 | 40 | 件 |
+| 反復検索の不要なリクエスト | 0 | 件 |
+
+これらは小さい CRUD アプリを想定した**説明用の予算例**。WSG の公式閾値ではなく、すべての製品に適用しない。画像編集や動画の必要な Web サービスでは用途別に適切な予算を設ける。
+
+## Lighthouse CI でゲート化する
+
+Lighthouse CI は設定によって測定の収集回数、対象 URL、各 audit の閾値を指定できる。resource-summary の size を assertion に指定する場合の数値は bytes（budgetsFile のサイズ単位とは異なる）。[^lhci]
+
+開発サーバーではなく、ビルド済みのアプリをテスト用に起動してから測る設定例:
+
+```json
+{
+  "ci": {
+    "collect": {
+      "url": ["http://127.0.0.1:4173/"],
+      "numberOfRuns": 3
+    },
+    "assert": {
+      "assertions": {
+        "resource-summary:total:size": ["error", {"maxNumericValue": 500000}],
+        "resource-summary:script:size": ["error", {"maxNumericValue": 200000}],
+        "resource-summary:total:count": ["warn", {"maxNumericValue": 40}]
+      }
+    }
+  }
+}
+```
+
+```bash
+# Lighthouse CI CLI を確認した版で devDependency に追加後
+pnpm exec lhci collect --config=lighthouserc.json
+pnpm exec lhci assert --config=lighthouserc.json
+```
+
+これは測定・assert の構成例で、このリポジトリの実行済み CI ではない。最初は warn で baseline を確かめ、予算と測定の安定性を確認した上で error にする。各サイトの認証のある画面はテストアカウントを使う。レポートや HAR は認証情報や個人データを含む可能性があるため、公開アップロードではなくアクセス制限した CI artifact に保存する。
+
+## Sustainable Web Design Model で排出量を考える
+
+SWDM v4 はデータセンター、ネットワーク、利用端末ごとに、運用時の排出と製造に伴う排出を含めて推計する。データ転送量をエネルギー強度に変換し、電力の炭素強度やキャッシュ・再訪比率などの仮定を考慮する。[^model]
+
+例えば同じ仮定で初回転送量が 800 kB から 500 kB に減った場合は通信量が 37.5% 減ったといえるが、実際のサービス全体の CO2e が同じ割合で減ったことまでは証明できない。端末の演算、サーバー負荷、地域の電力、ハードウェアの寿命などの違いがある。
+
+Digital Carbon Ratings はモデルに基づく比較の目安であり、絶対的な環境評価や WSG 適合認証ではない。[^rating] 個別の推計値を記録する場合は、算定モデルの版、対象範囲、転送量の定義、キャッシュ比率、電力・ホスティングの仮定、測定日時と不確かさを記録する。
+
+## Agent と CI の運用
+
+```mermaid
+flowchart TD
+  spec["WSG に沿う設計・基準"] --> baseline["初期測定・予算"]
+  baseline --> change["Agent の変更"]
+  change --> ci["性能・E2E・a11y・VRT"]
+  ci -->|予算超過・回帰| change
+  ci -->|合格| review["人による UX・適用性の評価"]
+  review --> deploy["検証済み成果物の配備"]
+  deploy --> observe["集約指標・推計・継続改善"]
+  observe --> baseline
+```
+
+Agent に数値を良くすることだけを指示しない。必要な機能の削除、アクセシビリティの悪化、予算変更による回避を禁止する。実行したチェックと未実行のチェックを区別し、測定結果を対象コミットに関連づける。サイトの運用指標は個人を識別しない方法で集約する。
+
+## 受入条件
+
+- [ ] 対象画面・操作、参照した WSG の版と評価対象の指針が特定されている。
+- [ ] 転送量・応答・操作性の基準と変更前後の根拠が残っている。
+- [ ] 端末・キャッシュ・測定モードを揃えて比較した。
+- [ ] アクセシビリティの自動検査だけでなく、人が確認する項目を記録した。
+- [ ] 推計 CO2e と測定済みの事実を区別した。
+- [ ] トレードオフ、未対応・未評価の指針、改善計画を記録した。
+
+2026年12月版 WSG の適合性欄は変更され得る作業中の内容。適合を主張する際は同版の適用範囲・閾値・報告要件をすべて確認し、未評価を達成としない。[^wsg]
+
+→ [reg-cli を使った VRT](visual-regression-with-reg-cli.mdx)、[検証と配備の構成](../../pipeline-layout.mdx)、[Agent の変更と検証結果の紐付け](../../../harness/(advanced)/(verification)/tie-test-results-to-worktree-fingerprint.mdx)。
+
+[^wsg]: [W3C Web Sustainability Guidelines (2026-12-14 Group Note)](https://www.w3.org/TR/2026/NOTE-web-sustainability-guidelines-20261214/)
+[^model]: [Sustainable Web Design Model v4](https://sustainablewebdesign.org/estimating-digital-emissions/)
+[^rating]: [Sustainable Web Design Digital Carbon Ratings](https://sustainablewebdesign.org/digital-carbon-ratings/)
+[^lhci]: [Lighthouse CI configuration](https://github.com/GoogleChrome/lighthouse-ci/blob/57e41e17dc19fb832a4e43c642cdfca0d30f3899/docs/configuration.md)
+[^vitals]: [Core Web Vitals](https://web.dev/articles/vitals)

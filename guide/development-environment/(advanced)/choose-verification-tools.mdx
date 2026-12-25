@@ -1,0 +1,110 @@
+---
+type: "Reference"
+title: "開発段階とリスクから専門ツールと Agent Skill を選ぶ"
+description: "調査、設計、検証、Wasm/GPU、リリースを目的別に整理し、必要性のないツールを必須化しない。"
+tags: ["verification","formal-verification","wasm","agent-skills","visual-testing"]
+sources:
+  - id: "vrt"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx"
+    title: "reg-cli の検証"
+  - id: "ui"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(ui)/research-ui-before-implementation.mdx"
+    title: "UI Research"
+  - id: "dylint"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx"
+    title: "Dylint"
+  - id: "tla"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx"
+    title: "tla-ts"
+  - id: "proof"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx"
+    title: "Code Proof"
+  - id: "clever"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx"
+    title: "clever-wasm"
+  - id: "vgpu"
+    resource: "https://vercel.com/blog/building-vgpu-a-webgpu-library-designed-by-and-for-agents"
+    title: "Vercel: Building vgpu"
+  - id: "wasm"
+    resource: "https://webassembly.org/"
+    title: "WebAssembly 公式サイト"
+  - id: "monid"
+    resource: "https://monid.ai/lp/free-social-api"
+    title: "Monid Free Social API"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## 導入の原則
+
+検証ツールはバグの種類を減らす手段であり、増やすことが目的ではない。まず常時実行する型、lint、テスト、build の入口を作り、設計の失敗や回帰を防ぐための専門ツールを必要になったときだけ導入する。以前の技術調査を、採用済み・導入候補・調査中に区別して扱う。
+
+## 道具と目的の対応
+
+| 段階 | ツール・手法 | 得るエビデンス | 注意 |
+| :---- | :---- | :---- | :---- |
+| 課題と設計 | [UI Research](../../web-app/(advanced)/(ui)/research-ui-before-implementation.mdx) | 参考例、画面設計の根拠 | 他製品をそのまま模倣しない [^ui] |
+| 構造・仕様 | AGENTS.md、OpenSpec、AEL | 要件、依存の制約と契約 | 仕様は人間が確認 |
+| 静的検査 | [Dylint](../../delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx) | Rust 独自 lint | 処理系の互換性・版を確認 [^dylint] |
+| UI回帰 | [reg-cli](../../delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx) | 期待画像、実際の画像、差分 | 撮影は別ツールで行う [^vrt] |
+| UI/UX と環境負荷 | [WSG・Sustainable Web Design](../../web-app/(basics)/(ui)/sustainable-ui-ux-design.mdx) / [性能予算](../../delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) | 操作性・転送量・Core Web Vitals・排出量推計 | 実測と推計、人の評価と自動検査を区別 |
+| 状態遷移 | [tla-ts](../../web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx) | モデルの反例、不変条件 | 対象実装とは別。ライセンスの追加条件を確認 [^tla] |
+| 実コード検証 | [Code Proof](../../delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx) | Lean の反例、定理、前提と範囲 | cert は C 専用。モデルと実コードを区別 [^proof] |
+| Wasm 実行基盤 | [clever-wasm](../../delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) | 仕様テスト、命令の意味、実行差分 | 未対応機能と証明対象を区別 [^clever] |
+| GPU 描画 | vgpu | 実際の画像とピクセルの比較 | WebGPU が必要な製品だけ [^vgpu] |
+| 外部調査 | Monid | 公開 SNS の参考情報 | 無料枠、利用条件、プライバシー、取得データの信頼性を確認 [^monid] |
+
+Monid と vgpu は条件付きの導入候補で、ここでは公式資料を確認して用途を整理した段階。外部 API を利用しない場合は Monid を導入しない。無料枠やレートは変わるため採用時に公式情報を読み直し、想定外の課金や秘密情報の外部送信を防ぐ。
+
+## 追加の目的別候補
+
+| 目的 | 参照 |
+| :---- | :---- |
+| ファイル内容の識別と処理境界 | [anyfiles / Magika](../../web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) |
+| 実装と独立モデルの比較 | [TanStack Oracles](../../delivery/(advanced)/(checks)/verify-behavior-with-tanstack-oracles.mdx) |
+| Goの内部境界 | [declscope](../../delivery/(advanced)/(checks)/enforce-go-boundaries-with-declscope.mdx) |
+| ローカルとCIの検証配分 | [Local-first / CI-minimal](../../delivery/(advanced)/(checks)/local-first-ci-minimal.mdx) |
+| Rustのリンク高速化 | [mold](../../delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx) |
+| Rustのコード生成・worktreeキャッシュ | [Forge](../../delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx) |
+| GitHub設定の監査 | [gh secure](../../delivery/(advanced)/(pinning)/harden-github-repository-with-gh-secure.mdx) |
+| Agentによるセキュリティレビュー | [Cloudflare security-audit-skill](../../delivery/(advanced)/(checks)/review-security-with-cloudflare-audit-skill.mdx) |
+| 日本語の端末内音声合成 | [chibi-runtime / chibi-yomi / chibi-tts](../../web-app/(advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx) |
+
+## Wasm をいつ使うか
+
+WebAssembly はバイナリ形式の実行基盤で、ブラウザ、サーバー、プラグインの移植可能なコンパイルターゲットになり得る。[^wasm] Rust/Go のコード全体を移植するのではなく、計算が重い純粋ロジック、エディター、解析、画像処理等の独立した部分を候補にする。
+
+1. 通常の TypeScript / ネイティブ実装で計測する。
+2. 境界のコピーコスト、実行サイズ、起動時間、ホスト API、利用予定環境の対応を調べる。
+3. 小さい PoC を作り、同じ fixture で結果の一致と性能を比較する。
+4. 外部 Wasm を実行する場合は import、メモリ、時間、権限、停止／trap を独立して制御する。
+5. Wasm が必要ないなら採用しない。実行基盤の形式証明だけではホスト権限やアプリ全体の安全性は保証されない。
+
+## 検査の頻度
+
+| 頻度 | 内容 |
+| :---- | :---- |
+| 編集時 | formatter、型、狭いユニットテスト、契約の検査 |
+| PR | 変更範囲と関連領域の lint、テスト、ビルド、必要な UI / API の確認 |
+| 高リスク変更 | モデル検査、fuzz、差分テスト、形式証明を対象と仕様を限定して実行 |
+| 定期 | 重い解析、依存脆弱性、mutation、互換性の確認 |
+| リリース | 検査した SHA と成果物の同一性、インストール、動作、復旧 |
+
+## 導入チェックリスト
+
+- [ ] 問題と、採用前の失敗例や測定対象が説明できる。
+- [ ] 既存のツールとの差、代替案、版、ライセンスが明確である。
+- [ ] 入力、実行環境、権限、出力、失敗時の扱いを記録した。
+- [ ] 小さい PoC またはテストで根拠を得た。
+- [ ] 未確認の性質を保証したと書かず、利用コストと更新方法を決めた。
+
+検査の追加は1つずつ PR に分け、導入前では再現できなかった失敗が検出できることを確認する。品質ゲートが壊れたときは、検査自体を無効にするのではなく、再現と理由を Issue に記録する。
+
+[^vrt]: [reg-cli の検証](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx)
+[^ui]: [UI Research](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(ui)/research-ui-before-implementation.mdx)
+[^dylint]: [Dylint](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx)
+[^tla]: [tla-ts](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx)
+[^proof]: [Code Proof](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx)
+[^clever]: [clever-wasm](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx)
+[^vgpu]: [Vercel: Building vgpu](https://vercel.com/blog/building-vgpu-a-webgpu-library-designed-by-and-for-agents)
+[^wasm]: [WebAssembly 公式サイト](https://webassembly.org/)
+[^monid]: [Monid Free Social API](https://monid.ai/lp/free-social-api)

@@ -28,7 +28,7 @@ const okfFrontmatter = {
 
 export default defineConfig({
   title: "Utakata-Develop-Guide",
-  description: "UtakataKyosui の個人開発リポジトリと、そこで使っているテクニックの集積場。",
+  description: "AI Agent と人が同じ環境で開発・検証するための、目的別の環境構築ガイドと技術の実例。",
   navigation: {
     sidebar: { display: "group" },
     tabs: [

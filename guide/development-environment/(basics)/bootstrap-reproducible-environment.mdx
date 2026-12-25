@@ -1,0 +1,84 @@
+---
+type: "Playbook"
+title: "共通環境を固定し、Agent が自分で動作確認できるようにする"
+description: "バージョン、依存、構築手順、検証コマンド、権限、ローカルデータを共通化する。"
+tags: ["devcontainer","git","toolchain","ci"]
+sources:
+  - id: "devcontainer"
+    resource: "https://github.com/devcontainers/spec/blob/c95ffeed1d059abfe9ffbe79762dc2fa4e7c2421/README.md"
+    title: "Dev Container Specification"
+  - id: "devexample"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/(basics)/(instructions)/devcontainer-agent-sandbox.mdx"
+    title: "Dev Container の実例"
+  - id: "pipeline"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/pipeline-layout.mdx"
+    title: "検証と配備の構成"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## 最初の成果物
+
+最初に機能ではなく、空のリポジトリから開発者と Agent が同じコマンドを実行できる環境を作る。macOS・Linux・CI で差が出る OS 依存の要件は明記する。Tauri の実機ビルドは別枠で扱う。
+
+| 役割 | 推奨する入口・設定 |
+| :---- | :---- |
+| ソース管理 | Git、GitHub CLI、Issue / PR テンプレート |
+| ツールのバージョン | mise または Nix のどちらかを主軸にし、各言語の版を明記 |
+| TypeScript | Node.js と pnpm、packageManager、pnpm-lock.yaml |
+| Go | go.mod と go.sum、使用する go の版 |
+| Rust | rust-toolchain.toml、Cargo.lock（アプリ） |
+| サービス | 必要な DB・Redis 等だけ Docker Compose、固定タグ/ダイジェスト |
+| Agent 作業 | Dev Container または隔離作業ツリー、許可コマンドとネットワーク範囲 |
+| 秘密 | .env.example に名前だけ記録、本物は Git 外の保管場所 |
+
+同じ役割のランタイム管理、formatter、linter を重ねて入れない。異なる環境での依存解決を避けるため、lockfile の変更は意図した依存変更としてレビューする。Dev Container は開発用のツールを再現する構成に向く。[^devcontainer][^devexample]
+
+```text
+project/
+├── README.md               # bootstrap / dev / verify / build
+├── AGENTS.md
+├── .agents/skills/
+├── .devcontainer/          # 必要な場合
+├── .github/workflows/
+├── docs/                   # ADR、契約、既知の制約
+├── scripts/                # 非対話の入口
+├── .env.example
+└── .gitignore
+```
+
+## コマンドの契約
+
+| コマンドの役割 | 必須の性質 |
+| :---- | :---- |
+| bootstrap | 必要な依存を固定版から取得。対話や本番認証なし |
+| dev | 通常の開発起動。URL/port と終了手順を明記 |
+| check | formatter の検査（自動修正なし）、lint、型 |
+| test | テスト用データ。外部サービスは fixture または test 専用環境 |
+| verify | check + test + 生成物差分 + build の必要範囲 |
+| build | 配布可能な成果物。どのファイルが出力されるか明記 |
+
+名前はスクリプトの例。package manager、Makefile、タスクランナー等のいずれかで実際に実装する。Agent に架空のコマンドを案内しない。長時間のサーバー起動と短い検査は分け、失敗時に非ゼロの終了コードと理由を返す。CI も同じ入口から実行する。[^pipeline]
+
+## 構築手順
+
+1. OS、言語、配備先、サポートする版を決め、README と toolchain 設定を追加する。
+2. 依存をインストールし、lockfile をコミットする。DB が必要ならローカルのテスト専用サービスを追加する。
+3. Agent 用の指示、書き込み範囲、秘密へのアクセス、外部通信の方針を決める。ホストの Docker socket や認証情報を不用意に公開しない。
+4. 最小機能を追加するより先に、verify が失敗を正しく検出することを確認し、CI に接続する。
+5. 別の checkout / クリーン環境から README のみを読んで再実行する。失敗した場合は README か設定を修正する。
+
+重いCIの負担が増えたら、[Local-first / CI-minimal](../../delivery/(advanced)/(checks)/local-first-ci-minimal.mdx)を参照して、必要な独立検証を維持しながら実行頻度を見直す。
+
+## 次の段階へ進む条件
+
+- [ ] 必要な OS とツールの版、初期化コマンド、ポートが分かる。
+- [ ] 依存・設定の変更が lockfile と差分として追える。
+- [ ] 本番データ、API キー、署名鍵がない環境でテストできる。
+- [ ] 新規 checkout から verify が完了し、失敗時に CI が落ちる。
+- [ ] Agent が実行せずに「通った」と報告することを完了と扱わない。
+
+→ [Dev Container の事例](../../harness/(basics)/(instructions)/devcontainer-agent-sandbox.mdx)、[Nix flake による固定](../../delivery/(advanced)/(pinning)/nix-flake-pinned-tools.mdx)、[依存インストールのポリシー](../../monorepo/(advanced)/pnpm-install-policy.mdx)。
+
+[^devcontainer]: [Dev Container Specification](https://github.com/devcontainers/spec/blob/c95ffeed1d059abfe9ffbe79762dc2fa4e7c2421/README.md)
+[^devexample]: [Dev Container の実例](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/harness/(basics)/(instructions)/devcontainer-agent-sandbox.mdx)
+[^pipeline]: [検証と配備の構成](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/pipeline-layout.mdx)

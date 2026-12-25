@@ -14,6 +14,7 @@
 ### 画面
 
 * [Stitch で Gemini に画面のたたき台を作らせる]((basics)/(ui)/rough-design-with-stitch.mdx) - Google の Stitch に DESIGN.md と画面ごとの要件を渡し、Gemini に大まかなデザインを作らせる。出力は候補として扱い、色や寸法を書き出してから自分の部品で実装する。
+* [Web Sustainability Guidelines を UI/UX の設計に取り入れる]((basics)/(ui)/sustainable-ui-ux-design.mdx) - WSG と Sustainable Web Design を参照し、目的達成までの負担、アクセシビリティ、転送量、端末負荷を設計時に評価する。
 * [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする]((basics)/(ui)/accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。
 * [modern-web-guidance をエージェントに引かせて CSS を書く]((basics)/(ui)/modern-css-with-modern-web-guidance.mdx) - Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。
 * [レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ]((basics)/(ui)/layered-css-with-low-specificity.mdx) - @layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。
@@ -39,6 +40,7 @@
 * [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める]((advanced)/(ui)/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
 * [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す]((advanced)/(ui)/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
 * [UI Research で既存製品の根拠を集めてから、画面の設計を決める]((advanced)/(ui)/research-ui-before-implementation.mdx) - 同じ観察項目で複数の UI を調べ、操作状態やアクセシビリティの根拠を揃え、推奨案と受け入れ条件を実装前に決める。
+* [chibi の Rust/Wasm ランタイムで端末内日本語読み上げを組み立てる]((advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx) - 読み・アクセント推定、音声合成、実行ランタイムを分離し、モデル配布とブラウザ推論を検証する。
 
 ### API の契約と型
 
@@ -53,6 +55,7 @@
 * [Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く]((advanced)/(server)/go-wasm-worker-with-durable-object.mdx) - Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。
 * [Verus の証明と出荷コードが同じ本文であることを CI で確かめる]((advanced)/(server)/verus-proof-sync.mdx) - 証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。
 * [配送や再送の設計を、TypeScript のモデルで全状態探索する]((advanced)/(server)/model-check-delivery-with-tla.mdx) - メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。
+* [anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける]((advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) - ファイル形式の推定・対応機能・構造検証を分け、任意ファイル対応やメディア処理を安全に組み立てる。
 
 ### 定期処理と外部連携
 

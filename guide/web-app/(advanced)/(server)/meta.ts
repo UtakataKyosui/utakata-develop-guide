@@ -9,5 +9,6 @@ export default defineMeta({
     "go-wasm-worker-with-durable-object",
     "verus-proof-sync",
     "model-check-delivery-with-tla",
+    "validate-file-content-with-anyfiles-magika",
   ],
 });

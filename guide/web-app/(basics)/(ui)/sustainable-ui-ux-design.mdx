@@ -1,0 +1,99 @@
+---
+type: "Playbook"
+title: "Web Sustainability Guidelines を UI/UX の設計に取り入れる"
+description: "WSG と Sustainable Web Design を参照し、目的達成までの負担、アクセシビリティ、転送量、端末負荷を設計時に評価する。"
+tags: ["ui","ux","sustainability","accessibility","performance"]
+sources:
+  - id: "wsg"
+    resource: "https://www.w3.org/TR/2026/NOTE-web-sustainability-guidelines-20261214/"
+    title: "W3C Web Sustainability Guidelines (2026-12-14 Group Note)"
+  - id: "repo"
+    resource: "https://github.com/w3c/sustainableweb-wsg/blob/8b85deb6816803d0f0c64615967844231383ca61/README.md"
+    title: "WSG repository and JSON guidance"
+  - id: "swd"
+    resource: "https://sustainablewebdesign.org/"
+    title: "Sustainable Web Design"
+  - id: "model"
+    resource: "https://sustainablewebdesign.org/estimating-digital-emissions/"
+    title: "Sustainable Web Design Model v4"
+generated: { by: "chatgpt", at: "2026-12-25T15:41:00Z" }
+---
+
+## 何を解決するか
+
+美しい UI を作るだけでなく、利用者が目的を少ない負担で達成し、さまざまな環境で使い続けられる Web アプリを設計する。描画の複雑さ、待ち時間、転送するデータ、操作回数、端末の負荷、保守コストを必要性と比較する。
+
+サステナビリティを単に画像の軽量化や CO2 の削減と同一視しない。アクセシビリティ、プライバシー、安全性、包摂性、保守性、経済的な持続性も扱う。
+
+## 2つの情報源の役割
+
+| 情報源 | 位置づけ | 利用方法 |
+| :---- | :---- | :---- |
+| [Web Sustainability Guidelines](https://www.w3.org/TR/web-sustainability-guidelines/) | W3C の Sustainable Web Interest Group による体系的なガイド | 要件・設計・実装・評価の根拠にする |
+| [Sustainable Web Design](https://sustainablewebdesign.org/) | 原則、実践的な資料、計測方法とサービスを紹介するサイト | 具体的な改善例や排出量推計を調べる |
+
+2026年12月14日版 WSG は **Group Note** であり、W3C Recommendation ではない。開発・運用・事業まで含めた推奨事項として使い、法的義務・認証・WCAG の代替とは扱わない。WSG は環境、人、経済・社会的な価値という観点を含めて改善を考える。[^wsg]
+
+Sustainable Web Design は環境と利用者を重視する設計を紹介し、SWDM v4 というデジタルサービスの排出量推計モデルを公開している。[^swd][^model] これらは同じものではなく、WSG を判断の枠組み、SWDM を環境評価の補助として使う。
+
+## WSG を開発ライフサイクルに適用する
+
+| 領域 | 判断すること | 成果物の例 |
+| :---- | :---- | :---- |
+| UX（2章） | 目的、利用環境、使いやすさ、設計の再利用 | ユーザージャーニー、アクセシビリティ・メディアの仕様 |
+| Web 開発（3章） | 不要なコード・依存・処理・データを削る | 実装契約、性能予算、ブラウザの対応方針 |
+| ホスティング（4章） | 適切なキャッシュ、圧縮、リソース、更新頻度 | 構成と監視、キャッシュ方針 |
+| 製品管理（5章） | 製品の必要性、データ利用、予算、寿命、継続改善 | MVP、評価指標、保守・停止計画 |
+
+上の章番号は確認した Group Note に対応する。指針の更新で番号や内容が変わる可能性があるため、プロジェクトで参照版を固定する。公式リポジトリにはガイドの JSON データもあり、Agent の調査やチェックリスト生成の入力に使える。開発版と公開版の内容が一致するとは限らない。[^wsg][^repo]
+
+## UI/UX で優先すること
+
+| 設計の観点 | 実践方法 | WSG の対応例 |
+| :---- | :---- | :---- |
+| 利用目的 | よく使う操作を先に出し、不要なステップ・再入力・誤操作を減らす | 2.2、2.4 |
+| 認知負荷 | 装飾で操作を妨げず、通知を制御可能にして、誤誘導やダークパターンを避ける | 2.5、2.6、2.12 |
+| 一貫性 | 設計トークンと再利用可能な UI 部品を使う | 2.7、2.8 |
+| メディア | 必要な解像度・表示サイズを選び、不要な画像・動画・フォントを読まない | 2.9、2.11 |
+| 動き | 動画やアニメーションを制御できるようにし、動きを減らす設定を尊重する | 2.10、3.9 |
+| 端末と利用条件 | 低速回線、小さい画面、キーボード、支援技術、旧端末を想定する | 2.17、3.6、3.10 |
+| 検証 | 実利用者の評価と不具合の確認を組み合わせる | 2.14〜2.16 |
+
+[^wsg]
+
+画像が必要な製品で一律に画像を禁止する、暗いテーマを全員に強制する、キーボード操作のための情報を削るといった手段は妥当でない。OLED と LCD では表示の電力特性が異なり、ダークテーマを全端末共通の排出削減策とはみなさない。利用者に適した品質を維持しながら不要な負荷を減らす。
+
+### 例: アイテムの検索画面
+
+- 検索後に必要な件数だけ取得し、空・読込・失敗・成功の状態を用意する。
+- 入力ごとに検索を送る必要があるか検討し、連続入力・キャンセル・重複取得を管理する。
+- 一覧画像は表示に適したサイズにし、必要な画像を適切に先読みする。画面外の非重要画像は遅延読込を検討する。
+- ページ移動、フォーカス、キーボードによる検索、低速回線上のフィードバックを検証する。
+- 閲覧だけの利用者に不要なアニメーション、分析用スクリプト、通知許可を強制しない。
+
+目的達成時間、操作エラー、転送バイト数、リクエスト数、入力への応答、アクセシビリティを、同じ操作シナリオで改善前後に比較する。
+
+## Agent の設計手順に入れる
+
+```text
+対象画面の利用目的と制約を確認する。
+WSG の固定版から関連する指針を選び、番号・根拠・適用可否を列挙する。
+UI Research の観察結果と照合し、正常・失敗・低速・支援技術を含む設計案を作る。
+不要なデータ・依存・描画・操作を減らす選択肢とトレードオフを示す。
+計測可能なものは性能予算と検証項目に、主観的なものは人の評価に分ける。
+未評価の指針は未評価と報告する。
+```
+
+これらを設計用 Skill、画面ごとの仕様、PR の受入条件に記録する。自動検査だけで WSG 全体の適合やアクセシビリティを保証しない。詳細な測定方法は [品質ゲートに落とし込む](../../../delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) を参照。
+
+## 関連記事
+
+* [UI Research で設計の根拠を調べる](../../(advanced)/(ui)/research-ui-before-implementation.mdx)
+* [動きを減らす設定に追従する](../../(advanced)/(ui)/motion-that-respects-reduced-motion.mdx)
+* [アクセシブルな名前を型で保証する](accessible-props-with-never.mdx)
+* [Web アプリの環境構築](../../../development-environment/(basics)/typescript-web-start.mdx)
+
+[^wsg]: [W3C Web Sustainability Guidelines (2026-12-14 Group Note)](https://www.w3.org/TR/2026/NOTE-web-sustainability-guidelines-20261214/)
+[^repo]: [WSG repository and JSON guidance](https://github.com/w3c/sustainableweb-wsg/blob/8b85deb6816803d0f0c64615967844231383ca61/README.md)
+[^swd]: [Sustainable Web Design](https://sustainablewebdesign.org/)
+[^model]: [Sustainable Web Design Model v4](https://sustainablewebdesign.org/estimating-digital-emissions/)

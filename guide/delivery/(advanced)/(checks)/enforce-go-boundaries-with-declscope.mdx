@@ -1,0 +1,53 @@
+---
+type: "Playbook"
+title: "declscope で Go の同一パッケージ内にも設計境界を設ける"
+description: "ファイル内の宣言の共有範囲を静的解析で制御し、Agentが意図せず内部実装に依存する問題を防ぐ。"
+tags: ["go","lint","architecture","agent"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/mpyw/declscope/blob/5770ab0235ffc2665d5126a207f544755525b9a0/README.md"
+    title: "declscope README"
+  - id: "release"
+    resource: "https://github.com/mpyw/declscope/releases/tag/v0.28.1"
+    title: "declscope v0.28.1"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## 何を解決するか
+
+Goのパッケージ内では非公開の宣言にも他ファイルからアクセスできる。パッケージを細分化し過ぎず、ファイル単位の内部実装を守りたいとき、declscopeを静的解析として利用できる。Goの可視性ルールを変更するものではない。MIT。[^readme]
+
+| 宣言 | 意図 |
+| :---- | :---- |
+| デフォルトの非公開宣言 | 同一ファイル（名前由来のnamespace）に閉じる |
+| `//declscope:shared` | パッケージ内に意図して共有する |
+| `//declscope:shared(test)` | テストからのアクセスのみ追加で許す |
+| `//declscope:namespace name` | 関連するファイルを明示的に同じ境界へまとめる |
+
+メソッドやstructフィールドにも扱える範囲がある。宣言を無闇に公開したり、すべてをsharedにしたりして検査を通さない。
+
+## 使い方
+
+確認したv0.28.1を固定する例。[^release][^readme]
+
+```bash
+mise use 'github:mpyw/declscope@0.28.1'
+declscope ./...
+```
+
+既存コードではsurvey・inspectで違反を発見し、修正の優先順位を決める。既存の違反を一度に修正できなければbaseline機能で新しい違反を防ぐ。baseline差分とshared追加は設計変更としてレビューし、OS・build tagsが異なる場合は各条件を検証する。
+
+CIでは直接CLIを呼ぶことを候補にする。go vet -vettool経由ではキャッシュが設定やbaseline変更を適切に反映しない場合がある。上流の利用条件・Go版・対応プラットフォームを確認し、Agent Skillも利用するなら版とスクリプトを検査してから導入する。
+
+## 想定ユースケース
+
+- 小さなGo APIでドメインの内部実装を他の操作から参照させない。
+- CLIのコマンド実装間で共有する関数を明示する。
+- Agentがprivateと想定したメソッドを別ファイルで直接呼ぶ変更をCIで止める。
+
+パッケージ間の境界は別途importルール、不要コードの検出は到達性検査で扱う。reflection、生成コード、cgo等は解析の範囲・制約を確認する。設計境界はセキュリティ上の実行時のアクセス制御ではない。
+
+→ [Goバックエンドの環境構築](../../../development-environment/(basics)/go-backend-start.mdx)、[DylintでRust固有ルール](custom-rust-lints-with-dylint.mdx)。
+
+[^readme]: [declscope README](https://github.com/mpyw/declscope/blob/5770ab0235ffc2665d5126a207f544755525b9a0/README.md)
+[^release]: [declscope v0.28.1](https://github.com/mpyw/declscope/releases/tag/v0.28.1)

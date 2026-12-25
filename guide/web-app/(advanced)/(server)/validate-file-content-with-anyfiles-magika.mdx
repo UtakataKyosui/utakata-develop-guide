@@ -1,0 +1,76 @@
+---
+type: "Playbook"
+title: "anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける"
+description: "ファイル形式の推定・対応機能・構造検証を分け、任意ファイル対応やメディア処理を安全に組み立てる。"
+tags: ["file-validation","rust","wasm","security","media"]
+sources:
+  - id: "any"
+    resource: "https://github.com/swc-project/anyfiles/blob/9ba29e50fb934c44de52811ff5cea5723d08b907/README.md"
+    title: "SWC anyfiles README"
+  - id: "anysite"
+    resource: "https://anyfiles.swc.rs/"
+    title: "anyfiles documentation"
+  - id: "pkg"
+    resource: "https://github.com/swc-project/anyfiles/blob/9ba29e50fb934c44de52811ff5cea5723d08b907/bindings/node/anyfiles/package.json"
+    title: "anyfiles Node package"
+  - id: "magika"
+    resource: "https://github.com/google/magika/blob/d7f66fcfe86935b715c2e44e5d7f5168d02b661a/README.md"
+    title: "Google Magika README"
+  - id: "release"
+    resource: "https://github.com/google/magika/releases/tag/cli/v1.1.0"
+    title: "Magika CLI v1.1.0 release"
+generated: { by: "chatgpt", at: "2026-12-25T16:05:00Z" }
+---
+
+## 何を解決するか
+
+ファイルアップロードやAgentのローカルファイル処理で、拡張子・申告されたContent-Typeだけに頼ると入力の種類を誤認する。ファイルの実体を調べる処理、製品で許可する形式、内容の検証、隔離した変換を分ける。
+
+| 道具 | 役割 | 選ぶ条件 |
+| :---- | :---- | :---- |
+| SWC anyfiles | Rustを中核としたファイル形式検出と変換・メタデータ・画像比較などの処理群 | Node.js/Pythonで複数のメディア・文書形式を処理する |
+| Google Magika | 学習モデルによりバイト列からコンテンツ種別を推定する | CLI、Python、Rust等でファイルの分類や処理先の選択をする |
+
+anyfilesは画像、音声、PDF、表計算、アーカイブ等を扱うモジュールを持つ。Apache-2.0。確認時のNode向けパッケージにはネイティブまたはWASIを利用するターゲットがある。ブラウザでそのまま使えるとは限らない。Rustクレートの公開状況も採用時に確認する。[^any][^anysite][^pkg]
+
+MagikaはCPU上のローカル推論で内容を分類するApache-2.0のツール。出力にはラベル、MIME、信頼度の値などが含まれる。安定版と開発中の2.0系は対応形式・インターフェースが異なるので、版を固定する。[^magika][^release]
+
+## 導入例
+
+```bash
+# Node.js での anyfiles
+pnpm add @swc/anyfiles @swc/anyfiles-image
+# Magika CLI の例（確認した安定版）
+cargo install --locked magika-cli --version 1.1.0
+magika --json path/to/test-fixture
+```
+
+anyfilesでは、detectFileでfamily/format/mimeType等を取得し、利用する形式が対象操作に対応するかcapabilityを確認する。画像差分はcompareImagesで画素差分情報・差分画像を得られる。公式ドキュメントでインストール版の型を確認する。[^anysite][^any] Magikaはファイル種別の分類先を決める補助として使い、推定値が不明・低信頼の場合は拒否または人による確認とする。
+
+## 安全な設計
+
+```mermaid
+flowchart LR
+  upload["入力"] --> limits["サイズ・許可範囲"]
+  limits --> detect["形式識別"]
+  detect --> policy["許可リスト・capability"]
+  policy --> parser["隔離した構造検証・処理"]
+  parser --> result["結果と安全な応答"]
+```
+
+- 先頭バイトや分類モデルだけでは完全なデコード、ファイルの真正性、悪意ある内容の不在を証明できない。未知形式、短い入力、複合形式や偽装は誤分類し得る。
+- 形式に応じた構造検証、展開後サイズ、CPU・メモリ・時間制限、パスの安全性を確認する。必要に応じてマルウェア検査を別途追加する。
+- パーサに本番の環境変数、秘密、広いファイルシステム権限を渡さない。Webから直接配布する場合も安全なContent-Typeやダウンロード方針を選ぶ。
+- 検出結果、許可の判断、実処理の成功を別々にテストする。Agentには未知形式を推測で実行せず、安全な検証入口を呼ばせる。
+
+## 想定ユースケース
+
+画像VRTやサムネイル作成、添付ファイルの処理先選択、ドキュメントのメタデータ抽出、ローカルファイルの分類。両者を一律に同時利用する必要はない。対象形式と処理に必要な範囲で選び、誤分類と上限超過のfixtureを用意する。
+
+→ [画像差分でUI回帰を検査する](../../../delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx)、[Webサステナビリティの品質ゲート](../../../delivery/(advanced)/(checks)/sustainability-quality-gates.mdx)。
+
+[^any]: [SWC anyfiles README](https://github.com/swc-project/anyfiles/blob/9ba29e50fb934c44de52811ff5cea5723d08b907/README.md)
+[^anysite]: [anyfiles documentation](https://anyfiles.swc.rs/)
+[^pkg]: [anyfiles Node package](https://github.com/swc-project/anyfiles/blob/9ba29e50fb934c44de52811ff5cea5723d08b907/bindings/node/anyfiles/package.json)
+[^magika]: [Google Magika README](https://github.com/google/magika/blob/d7f66fcfe86935b715c2e44e5d7f5168d02b661a/README.md)
+[^release]: [Magika CLI v1.1.0 release](https://github.com/google/magika/releases/tag/cli/v1.1.0)

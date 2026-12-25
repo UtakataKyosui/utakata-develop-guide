@@ -1,0 +1,116 @@
+---
+type: "Playbook"
+title: "Rust で API バックエンドを立ち上げる"
+description: "Axum、Tokio、Cargoを出発点に、ドメイン型、エラー境界、DB/API契約、段階的なRust品質検査を整える。"
+tags: ["rust","axum","tokio","backend"]
+sources:
+  - id: "cargo"
+    resource: "https://doc.rust-lang.org/cargo/getting-started/first-steps.html"
+    title: "Cargo Book: First Steps"
+  - id: "axum"
+    resource: "https://github.com/tokio-rs/axum/blob/6627d33b94464b7393b243dc6ed6d928e4a2e4e7/axum/README.md"
+    title: "axum README"
+  - id: "quality"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/layered-rust-quality.mdx"
+    title: "Rust 品質の層"
+  - id: "proof"
+    resource: "https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx"
+    title: "Code Proof の検証範囲"
+generated: { by: "chatgpt", at: "2026-12-25T15:25:00Z" }
+---
+
+## 選定の考え方
+
+Rust は所有権、型で守る不変条件、性能、ネイティブや Wasm と共有する中核処理を重視する場合の候補。HTTP には Axum + Tokio を基本案として、CRUD やマイグレーションを揃えたいなら Loco 等も比較する。DB は SQLx、SeaORM 等から必要な抽象度を選ぶ。
+
+Go と Rust の両方を1サービスに入れる理由がなければ、どちらか一方を使う。負荷、開発速度、運用要件、チームの知識で選ぶ。
+
+## 1. 最小のHTTPサーバー
+
+ツールチェーンと依存を選定後、固定する。Cargo の新規パッケージ作成と Axum の公式例を入口にする。[^cargo][^axum]
+
+```bash
+cargo new rust-api
+cd rust-api
+cargo add axum
+cargo add tokio --features macros,rt-multi-thread,net
+```
+
+src/main.rs:
+
+```rust
+use axum::{routing::get, Router};
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let app = Router::new().route("/healthz", get(|| async { "ok" }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+    axum::serve(listener, app).await
+}
+```
+
+```bash
+cargo run
+# 別ターミナル
+curl --fail http://127.0.0.1:8080/healthz
+```
+
+この例は Axum の serve API を持つバージョンを前提としたローカル用の最小例。TLS、認証、設定、shutdown は本番前に追加する。
+
+## 2. 境界設計
+
+```text
+src/
+  main.rs
+  domain/         # 型・不変条件・エラー
+  application/    # ユースケース
+  infrastructure/ # DB / 外部サービス
+  http/           # router / handler / DTO
+tests/            # 統合テスト
+migrations/
+openapi/
+```
+
+ドメイン型の生成時に検証を行い、不正な状態を渡さない。Result とエラー型で失敗を表現し、HTTP のステータスと公にするメッセージを変換層で決める。必要になれば Cargo workspace で domain とサーバーを分割し、Tauri や Wasm で利用可能なコア処理を独立させる。
+
+API 契約に OpenAPI を使うなら、契約先行の生成または Rust から生成して差分を検査する方法のどちらかを正本として選ぶ。
+
+## 3. 検証入口と Agent Skill
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --locked
+```
+
+workspace では適切な --workspace と feature の組み合わせを追加する。最初から nightly や重い証明を必須にしない。Agent Skill には所有権、借用、async、エラーに関するこのプロジェクトのパターンを記録し、安易な unwrap、不要な clone、ロックを保持した await、エラーの握りつぶしをレビュー対象にする。
+
+品質の深さを段階化する。[^quality]
+
+| 段階 | 用途 |
+| :---- | :---- |
+| 常時 | fmt、clippy、unit/integration test、契約、build |
+| 関心ごと | Dylint（プロジェクト固有ルール）、cargo audit / deny など |
+| 高リスク | proptest、cargo-fuzz、Kani、Miri、mutation |
+| 形式検証 | Verus、tla-ts による設計モデル、Code Proof の適切なレーン |
+
+Dylint の toolchain 互換性、検証ツールの解析範囲・ライセンス・実行コストを確認する。Code Proof の cert は C 専用で、Rust の実コードを全面的に証明するものではない。[^proof]
+
+### ビルド時間を短縮する候補
+
+リンク工程が支配的なら[mold](../../delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx)を、複数のAgent・worktreeで依存やコード生成を繰り返す場合は[Forge](../../delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx)をPoCで評価する。特にForgeはコード生成を変更するため、通常Cargoを正本として比較し、対応OSでのテストを通してから採用する。
+
+## 完了条件
+
+- [ ] クリーン環境で固定 toolchain と依存から検証・ビルドができる。
+- [ ] 業務処理と HTTP adapter がテストできる。
+- [ ] API と DB の契約、エラーの分類とログが確認できる。
+- [ ] 検証したコミットの配布物が確認できる。
+
+→ [Rust 品質検査の層](../../delivery/(advanced)/(checks)/layered-rust-quality.mdx)、[Dylint](../../delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx)、[Verus](../../web-app/(advanced)/(server)/verus-proof-sync.mdx)、[API エラーの共通化](../../web-app/(basics)/(server)/problem-details-middleware.mdx)。
+
+[^cargo]: [Cargo Book: First Steps](https://doc.rust-lang.org/cargo/getting-started/first-steps.html)
+[^axum]: [axum README](https://github.com/tokio-rs/axum/blob/6627d33b94464b7393b243dc6ed6d928e4a2e4e7/axum/README.md)
+[^quality]: [Rust 品質の層](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/layered-rust-quality.mdx)
+[^proof]: [Code Proof の検証範囲](https://github.com/UtakataKyosui/utakata-develop-guide/blob/3a07534ab4cbb8d43b4e938d8cf947b15a8027095c4652c8a9980a6e928750ae/guide/delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx)

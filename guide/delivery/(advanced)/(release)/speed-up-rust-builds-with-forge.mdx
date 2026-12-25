@@ -1,0 +1,94 @@
+---
+type: "Playbook"
+title: "Forge で Rust のコード生成とワークツリー間ビルドキャッシュを検討する"
+description: "Cargo互換CLI、代替コード生成、共有ストアを個別に評価し、Agentの並行作業の待機時間と生成物の信頼性を両立する。"
+tags: ["rust","forge","build-cache","worktree","agent","wasm"]
+sources:
+  - id: "site"
+    resource: "https://forge.prismsdk.dev/"
+    title: "Forge official website"
+  - id: "readme"
+    resource: "https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/README.md"
+    title: "Forge README"
+  - id: "release"
+    resource: "https://github.com/0xtlt/forge/releases/tag/v0.2.4"
+    title: "Forge v0.2.4 release"
+  - id: "ci"
+    resource: "https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/ci.md"
+    title: "Forge CI documentation"
+  - id: "security"
+    resource: "https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/security.md"
+    title: "Forge security documentation"
+  - id: "tests"
+    resource: "https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/rustc-tests.md"
+    title: "Forge Rust compiler tests"
+  - id: "cli"
+    resource: "https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/cli.md"
+    title: "Forge CLI reference"
+  - id: "license"
+    resource: "https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/LICENSE-MIT"
+    title: "Forge LICENSE-MIT"
+generated: { by: "chatgpt", at: "2026-12-25T16:41:30Z" }
+---
+
+## 何を解決するか
+
+Agentを複数のGit worktreeで動かすと、Rustの依存crateやコード生成が各作業で繰り返される。[Forge](https://forge.prismsdk.dev/) はRustで実装したrustcの代替コード生成バックエンドとCargoを包むCLI、内容アドレス付きの共有ビルドストアを提供する。Cargo.toml、Cargo.lock、workspaceは既存の構成を使う。公式rustcフロントエンドの型検査、borrow checker等を保持し、MIR以降で異なるコード生成を行う。[^site][^readme]
+
+公式サイトではv0.2.2の測定を示していたが、調査時点の最新公開リリースはv0.2.4（2026-12-26 JST）。MITまたはApache-2.0のデュアルライセンス。特定リリースに対応するrustc/codegen pluginの組み合わせが必要。[^release][^readme][^license]
+
+## 何を高速化するかを分ける
+
+| 関心 | Forgeの機能 | 比較するもの |
+| :---- | :---- | :---- |
+| コード生成 | Rustバックエンド（x86-64、AArch64、Wasm等） | 通常のCargo + LLVM |
+| コンパイル済み成果物 | BLAKE3内容アドレス付きストア、ローカルやS3互換 | Cargo target cache / sccache |
+| 複数worktree | 互換性のあるコンパイル済みunitやincremental sessionの再利用 | 分離されたworktreeでの通常ビルド |
+| リンク | rust-lldや明示的なmoldなどの選択 | 既定リンカ / mold単独 |
+| 開発ツール | watch、timings、test --fast、auditなど | nextest、cargoの標準ツールなど |
+
+「zero LLVM」は対応するコード生成の目標・測定結果であって、全crateでLLVMを使わない保証ではない。確認したREADMEはbuild script、proc macroや未対応コードなどのLLVM fallbackを明記している。「全てのRustをコンパイルできる」と解釈しない。[^readme]
+
+## 導入は小規模PoCから
+
+1. LinuxまたはApple Silicon macOS等の対応環境とRust版（v0.2.4は1.101.0、1.100.1、1.99.1や指定nightlyのbackend）を照合する。Windows x64は実験的。ターゲットの対応状況を確認する。
+2. GitHub Releaseの特定版を確認し、公式署名・チェックサムと配布元を検査して隔離した環境へ入れる。mainのinstall scriptを無確認で実行しない。ツールマネージャはCLIだけを入れる場合があるため、同じ版のバックエンドのsetupを確認する。Foundryのforgeとは別のツール。
+3. ビルド・テスト・監査を同一視せず、まず比較する。
+
+```bash
+# 確認・セットアップを完了した環境で実行する例
+forge --version
+forge doctor
+forge timings --release
+forge build --release --llvm --locked
+forge build --release --no-store --locked
+forge build --release --locked
+```
+
+各行をそのまま連続してベンチマークするのではなく、同じRust版・ソースで別のクリーンtarget/ストア条件を用意する。--llvmはForgeのラッパーとストアを保持しLLVMで生成する比較対象、--no-storeは共有ストアの読み書きを除く比較対象。[^cli][^ci]
+
+## Agent開発とCI
+
+- 複数のAgentが分割したworktreeを使い、同じtoolchain・target・feature・profileの依存を再利用する。ワークスペース内のcrateでもパス・環境・build script等によってキャッシュできない場合がある。
+- cold、warm＋fresh target、worktreeの一行変更、テスト、キャッシュ転送費用とピーク容量を独立測定する。公式v0.2.4は複数worktree編集の高速化を報告するが、冷たいキャッシュは通常のCargoより遅いケースも記載されている。[^release][^ci]
+- CIでストアを保存する場合はRust・Forge・runner・target等を区別し、信頼できる実行だけに書き込みを許す。FORGE_HOME全体に含まれる設定・plugin・認証情報等を丸ごと共有しない。forge store pathで対象を確認する。
+- リモートS3互換ストアは供給網の信頼境界。ハッシュの一致は正しい作成者の保証ではない。未信頼PRに書き込み権限や本番秘密を渡さず、必要なら読み取りも分離する。[^security]
+
+## リリース用途への採用条件
+
+Forgeはリンカの切替よりも大きな変更で、コード生成の正しさやABI・FFI・unwind・デバッグ情報などに影響し得る。上流の12月11日付試験ではcompiler UIテストが全件合格ではなく、v0.2.4でもコード生成に関する修正が公開されている。[^tests][^release]
+
+導入初期は通常のCargoを正本とする。既知の同一fixtureを通常RustとForgeで実行し、ドメイン境界・FFI・異常入力・並行処理・Wasmホスト互換・ネイティブ配布物を必要な範囲で比較する。失敗や性能の悪化、予期しないfallbackは記録して無効化する。全対象OSで独立検証を通した後に、検証済みのForge成果物を配布するか判断する。公開ベンチマークやbit-identicalとされた個別カーネルだけでは採用の根拠にならない。
+
+まずリンク時間だけが課題なら、通常Cargoのまま検討できる[mold](speed-up-rust-linking-with-mold.mdx)を優先する。Forgeの共有ストアはAgent並列開発で特に興味深いが、安全性と効果のPoCを前提とする。この記事は公開資料の調査であり、実際のForge/mold導入やベンチマークは未実施。
+
+→ [Local-first / CI-minimal](../(checks)/local-first-ci-minimal.mdx)、[Rust品質検査](../(checks)/layered-rust-quality.mdx)。
+
+[^site]: [Forge official website](https://forge.prismsdk.dev/)
+[^readme]: [Forge README](https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/README.md)
+[^release]: [Forge v0.2.4 release](https://github.com/0xtlt/forge/releases/tag/v0.2.4)
+[^ci]: [Forge CI documentation](https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/ci.md)
+[^security]: [Forge security documentation](https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/security.md)
+[^tests]: [Forge Rust compiler tests](https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/rustc-tests.md)
+[^cli]: [Forge CLI reference](https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/docs/cli.md)
+[^license]: [Forge LICENSE-MIT](https://github.com/0xtlt/forge/blob/8df6d5b6ec4eaeced5cf2ca24384caf62c3503e9/LICENSE-MIT)

@@ -6,5 +6,6 @@ export default defineMeta({
   pages: [
     "nix-flake-pinned-tools",
     "sync-project-without-checking-out-pr",
+    "harden-github-repository-with-gh-secure",
   ],
 });

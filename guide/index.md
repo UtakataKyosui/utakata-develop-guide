@@ -1,12 +1,25 @@
 ---
 okf_version: "0.3"
 title: "Utakata Develop Guide"
-description: "UtakataKyosui の個人開発で使っている構成と、それを支えるテクニックを Open Knowledge Format でまとめたガイド。"
+description: "AI Agent と人が同じ環境で開発・検証できるよう、目的別の環境構築手順と実践的な技術を Open Knowledge Format でまとめたガイド。"
 ---
 
 UtakataKyosui が個人開発で使っている構成を、作るものごとにまとめた。各分類の先頭にある「全体の構成」で、置き場所、依存の向き、選んだ理由を説明し、その下に部品になる手法を「基礎」と「応用」に分けて 1 ページずつ並べている。初めて読むなら、全体の構成、基礎、応用の順に進むとよい。
 
 公開リポジトリのコードを読んで書き、出典には読んだ時点のコミットへのリンクを付けている。非公開のリポジトリと fork は対象にしていない。
+
+## AI Agent 開発環境を構築する
+
+AI Agent を使った開発のために、要件・固定された環境・実装と検証・配備を1つの流れとして整える。初めて読む場合はここから始め、作るものに対応したコースに進む。詳細な手法や実例は既存の分類を参照する。
+
+* [AI Agent と開発するための環境の全体像](development-environment/agent-ready-environment-layout.mdx) - 人と Agent が同じ手順で構築・実行・検証できる開発環境を設計し、目的別の最小構成と拡張の順番を決める。
+* [共通環境を固定し、Agent が自分で動作確認できるようにする](development-environment/(basics)/bootstrap-reproducible-environment.mdx) - バージョン、依存、構築手順、検証コマンド、権限、ローカルデータを共通化する。
+* [Agent の指示・Skill・MCP・hook・検証を役割で設定する](development-environment/(basics)/configure-agent-harness.mdx) - 複数の Agent で共有する正本と、権限、仕様、作業分担を整備して安全に自律開発できるようにする。
+* [TypeScript で Web アプリの開発環境を作る](development-environment/(basics)/typescript-web-start.mdx) - React/Vite を入口に、設計、型、契約、業務処理、UI検証、配備までを順に組み立てる。
+* [Web の画面を Tauri でネイティブアプリにする](development-environment/(basics)/web-to-tauri-start.mdx) - 同じ TypeScript UI を維持しながら Rust 側の機能、型付きIPC、端末権限とOS別配布を追加する。
+* [Go で API バックエンドを立ち上げる](development-environment/(basics)/go-backend-start.mdx) - 標準ライブラリを出発点に、API契約、テスト可能な処理、DB、CI、観測性を構築する。
+* [Rust で API バックエンドを立ち上げる](development-environment/(basics)/rust-backend-start.mdx) - Axum、Tokio、Cargoを出発点に、ドメイン型、エラー境界、DB/API契約、段階的なRust品質検査を整える。
+* [開発段階とリスクから専門ツールと Agent Skill を選ぶ](development-environment/(advanced)/choose-verification-tools.mdx) - 調査、設計、検証、Wasm/GPU、リリースを目的別に整理し、必要性のないツールを必須化しない。
 
 ## ハーネスの構成
 
@@ -82,6 +95,7 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 #### 画面
 
 * [Stitch で Gemini に画面のたたき台を作らせる](web-app/(basics)/(ui)/rough-design-with-stitch.mdx) - Google の Stitch に DESIGN.md と画面ごとの要件を渡し、Gemini に大まかなデザインを作らせる。出力は候補として扱い、色や寸法を書き出してから自分の部品で実装する。
+* [Web Sustainability Guidelines を UI/UX の設計に取り入れる](web-app/(basics)/(ui)/sustainable-ui-ux-design.mdx) - WSG と Sustainable Web Design を参照し、目的達成までの負担、アクセシビリティ、転送量、端末負荷を設計時に評価する。
 * [アクセシブルな名前の付け忘れを必須 Props と never で型エラーにする](web-app/(basics)/(ui)/accessible-props-with-never.mdx) - アイコンだけのボタンなど用途別の部品を作り、名前を必須の文字列に、紛らわしい属性を never にして、付け忘れを型検査で見つける。
 * [modern-web-guidance をエージェントに引かせて CSS を書く](web-app/(basics)/(ui)/modern-css-with-modern-web-guidance.mdx) - Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。
 * [レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ](web-app/(basics)/(ui)/layered-css-with-low-specificity.mdx) - @layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。
@@ -107,6 +121,7 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 * [公式対応のないフレームワークの組み合わせを、小さな Vite プラグインに閉じ込める](web-app/(advanced)/(ui)/bridge-unsupported-framework-with-vite-plugin.mdx) - Void と Solid 2.0 のつなぎを自作プラグインにまとめ、登録順・代役モジュール・ルートのひな形をアプリのコードから切り離す。
 * [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web-app/(advanced)/(ui)/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
 * [UI Research で既存製品の根拠を集めてから、画面の設計を決める](web-app/(advanced)/(ui)/research-ui-before-implementation.mdx) - 同じ観察項目で複数の UI を調べ、操作状態やアクセシビリティの根拠を揃え、推奨案と受け入れ条件を実装前に決める。
+* [chibi の Rust/Wasm ランタイムで端末内日本語読み上げを組み立てる](web-app/(advanced)/(ui)/on-device-japanese-tts-with-chibi.mdx) - 読み・アクセント推定、音声合成、実行ランタイムを分離し、モデル配布とブラウザ推論を検証する。
 
 #### API の契約と型
 
@@ -121,6 +136,7 @@ UtakataKyosui が個人開発で使っている構成を、作るものごとに
 * [Go のサーバーを Wasm にして Worker で動かし、状態は Durable Object に置く](web-app/(advanced)/(server)/go-wasm-worker-with-durable-object.mdx) - Go の HTTP ハンドラーをそのまま Wasm 化して薄い JavaScript から呼び、Durable Object で状態の読み書きを直列にし、配備前に Worker の大きさを測る。
 * [Verus の証明と出荷コードが同じ本文であることを CI で確かめる](web-app/(advanced)/(server)/verus-proof-sync.mdx) - 証明用ファイルと本体の関数を目印のコメントで対応させ、本文と定数が一致しなければ証明を走らせる前に失敗させる。
 * [配送や再送の設計を、TypeScript のモデルで全状態探索する](web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx) - メッセージの消失・再送・重複を小さなモデルに書き、tla-ts で起こりうる順序をすべて試して不変条件を確かめる。
+* [anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける](web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) - ファイル形式の推定・対応機能・構造検証を分け、任意ファイル対応やメディア処理を安全に組み立てる。
 
 #### 定期処理と外部連携
 
@@ -237,18 +253,26 @@ React で作った画面を Tauri でどうネイティブ化し、Rust の処�
 * [Rust の検査を費用で分け、軽いものは PR、重いものは定期実行に置く](delivery/(advanced)/(checks)/layered-rust-quality.mdx) - reusable workflow の入力で検査の深さを切り替え、fmt から Kani、Miri、mutation testing までを 1 つの定義で扱う構成。
 * [Dylint で Rust のプロジェクト独自の決まりを検査する](delivery/(advanced)/(checks)/custom-rust-lints-with-dylint.mdx) - Clippy では足りない禁止 API や層の依存などを独自 lint にし、nightly とライブラリを固定して、違反を CI で検出する。
 * [撮影と画像差分を分け、reg-cli で見た目の回帰を検査する](delivery/(advanced)/(checks)/visual-regression-with-reg-cli.mdx) - Playwright などで撮った現在の画像と承認済みの基準画像を比較し、HTML・JSON・JUnit に差分を残して、意図しない画面の変化を CI で止める。
+* [Web サステナビリティを性能予算と品質ゲートで検証する](delivery/(advanced)/(checks)/sustainability-quality-gates.mdx) - 転送量・Core Web Vitals・操作性・排出量推計を分け、同じ条件の計測と継続改善を CI と Agent の検証に組み込む。
 * [clever-wasm の例で、Wasm 実行基盤を証明・仕様テスト・差分検査で確かめる](delivery/(advanced)/(checks)/verify-wasm-runtime-with-clever-wasm.mdx) - CleverLang 製の validator、fuel 付き VM、JIT、AOT-to-C を例に、形式証明の対象と未検証部分を区別し、同じ Wasm を複数の実行方式で照合する。
 * [Code Proof と Lean 4 で、実コードの反例探索と証明を分けて進める](delivery/(advanced)/(checks)/verify-code-with-code-proof.mdx) - breeze・flight・cert の検証レーンを使い分け、仕様・前提・反例の再現・証明の信頼境界を開発と CI に取り込む。
+* [TanStack Oracles で独立したモデルから実装の振る舞いを検証する](delivery/(advanced)/(checks)/verify-behavior-with-tanstack-oracles.mdx) - 操作履歴をモデルと実装に適用して観測を比較し、仕様・到達範囲・テスト自体の不備を調べる。
+* [ローカルファースト検証で CI を必要な品質ゲートに絞る](delivery/(advanced)/(checks)/local-first-ci-minimal.mdx) - 手元とCIの検証を同じ入口にし、重い検査を移動してもマージ候補の安全性を失わないようにする。
+* [declscope で Go の同一パッケージ内にも設計境界を設ける](delivery/(advanced)/(checks)/enforce-go-boundaries-with-declscope.mdx) - ファイル内の宣言の共有範囲を静的解析で制御し、Agentが意図せず内部実装に依存する問題を防ぐ。
+* [Cloudflare security-audit-skill でセキュリティレビューを構造化する](delivery/(advanced)/(checks)/review-security-with-cloudflare-audit-skill.mdx) - リポジトリの権限境界と脅威モデルを基準に、独立した検証・差分レビュー・増分監査を使い分ける。
 
 #### 配備と公開
 
 * [配布物を空の環境にインストールして確かめ、その現物を公開する](delivery/(advanced)/(release)/verify-packed-artifact.mdx) - npm の tarball や CLI のバイナリを利用者と同じ手順で入れて動かし、検査に通ったファイルそのものを公開する方法。
 * [空のソースで依存だけを先にビルドし、Rust のコンテナビルドを速くする](delivery/(advanced)/(release)/container-dependency-layer.mdx) - Cargo.toml と空の main.rs で依存クレートをコンパイルする層を作り、アプリのコードを変えても依存を再ビルドしないようにする。
+* [mold で Rust のリンク工程を高速化する](delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx) - コンパイラを変えずにリンカを切り替え、Linuxを中心に再ビルド時間・互換性・配布物を検証する。
+* [Forge で Rust のコード生成とワークツリー間ビルドキャッシュを検討する](delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx) - Cargo互換CLI、代替コード生成、共有ストアを個別に評価し、Agentの並行作業の待機時間と生成物の信頼性を両立する。
 
 #### 道具と権限の固定
 
 * [Nix flake で、言語・DB・配布バイナリの版をまとめて固定する](delivery/(advanced)/(pinning)/nix-flake-pinned-tools.mdx) - devShell に Rust、Node.js、PostgreSQL と、ハッシュで固定した外部 CLI を入れ、Rust の版は rust-toolchain.toml から読む構成。
 * [Issue と PR を GitHub Projects に自動で追加し、PR のコードは取得しない](delivery/(advanced)/(pinning)/sync-project-without-checking-out-pr.mdx) - pull_request_target で秘密情報を使うワークフローを、既定ブランチの設定ファイル 1 つだけの取得と、日次の取りこぼし回収で組む。
+* [gh secure で GitHub リポジトリのセキュリティ設定を点検する](delivery/(advanced)/(pinning)/harden-github-repository-with-gh-secure.mdx) - コードの検査と別にリポジトリ設定を監査し、既存のrulesetと必要権限を確認して段階的に変更する。
 
 #### 運用
 
