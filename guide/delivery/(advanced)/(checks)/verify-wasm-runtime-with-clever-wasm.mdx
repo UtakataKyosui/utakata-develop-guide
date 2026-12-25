@@ -1,0 +1,130 @@
+---
+type: "Reference"
+title: "clever-wasm の例で、Wasm 実行基盤を証明・仕様テスト・差分検査で確かめる"
+description: "CleverLang 製の validator、fuel 付き VM、JIT、AOT-to-C を例に、形式証明の対象と未検証部分を区別し、同じ Wasm を複数の実行方式で照合する。"
+tags: ["webassembly", "formal-verification", "runtime", "fuzzing", "cleverlang"]
+sources:
+  - id: "readme"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/README.md"
+    title: "clever-wasm README"
+  - id: "design"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/docs/DESIGN.md"
+    title: "clever-wasm Design and Verification Architecture"
+  - id: "verification"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/VERIFICATION.md"
+    title: "clever-wasm Verification and Safety"
+  - id: "benchmark"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/BENCHMARKS.md"
+    title: "clever-wasm Benchmarks"
+  - id: "build"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/tools/build_cli.sh"
+    title: "clever-wasm CLI build script"
+  - id: "proof-script"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/tools/verify_all_proofs.sh"
+    title: "clever-wasm prove and vacuity check script"
+  - id: "header"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/dist/clever_wasm.h"
+    title: "clever-wasm generated C header"
+  - id: "license"
+    resource: "https://github.com/cleverlang/clever-wasm/blob/1bd75218b68e431af7dfc4819d8179a9a6f2e429/LICENSE"
+    title: "clever-wasm LICENSE"
+  - id: "release"
+    resource: "https://github.com/cleverlang/clever-wasm/releases/tag/v0.1.1"
+    title: "clever-wasm v0.1.1"
+generated: { by: "chatgpt", at: "2026-12-25T15:06:00Z" }
+---
+
+## 何を解決するか
+
+ユーザーや Coding Agent が作ったプラグインを Wasm として動かす場合、ファイル形式が妥当か、命令の意味が合っているか、許した範囲を超えて実行しないかは別々に検査する必要がある。ベンチマークで速いだけでは実行基盤を採用する理由にならない。
+
+[clever-wasm](https://github.com/cleverlang/clever-wasm) は CleverLang 製の Wasm 処理系。WebAssembly 2.0/3.0 の validator、決定論的な fuel 付きインタープリタ、ARM64 と x86_64 の JIT、C11 への AOT コンパイラを持つ。WASI Preview 1 のモジュールと Preview 2 のコンポーネントに対応する CLI も提供する。2026 年 12 月 26 日時点の確認済みリリースは v0.1.1（12 月 18 日）、ライセンスは Apache-2.0 with LLVM Exceptions。[^readme][^license][^release]
+
+Wasm を生成するコンパイラではなく、主に生成された Wasm を検証・実行、または実行用の C へ変換する側の技術である。
+
+## どうやっているか
+
+```mermaid
+flowchart TD
+  input["Wasm binary"] --> val["validator"]
+  val --> vm["fuel 付き interpreter"]
+  val --> jit["native JIT"]
+  val --> aot["AOT-to-C11"]
+  vm --> cmp["実行結果・trap・メモリを比較"]
+  jit --> cmp
+  other["V8 / Wasmtime"] --> cmp
+  proof["命令の規則・範囲検査等の証明"] --> check["独立した品質ゲート"]
+  cmp --> check
+  spec["公式仕様テスト・fuzzing・mutation"] --> check
+```
+
+| 構成 | 意味 |
+| :---- | :---- |
+| validator | バイナリの形式、命令、スタック型などが妥当か確認。正しいアプリであることは証明しない |
+| interpreter | fuel（命令実行の予算）を消費し、上限を使い切ったら状態コードを返す |
+| JIT | 対応 CPU の命令へ変換して実行する。未対応の機能では interpreter に戻す場合がある |
+| AOT-to-C | 実行前に C11 へ変換する。ネイティブ C のビルド環境と対応機能の確認が必要 |
+| C API / pure Wasm | ホストがワークスペースとメモリを用意し、生成された C などを組み込む |
+
+コアの計算とホストの入出力を分け、コアがヒープを確保しない構成。メモリ不足やゲストの不正なアクセス、fuel 枯渇は構造化されたエラーとして扱う。[^design] 「コアの abort がない」と「ゲストが trap しない」「実行する何もかもが安全」は異なる。C ABI で渡すポインタや重複しないバッファ等にはホスト側の前提もある。[^header]
+
+## 何を形式検証し、どこをテストで補うか
+
+検証資料には、命令の意味や境界条件について CleverLang のビットベクトル証明（CaDiCaL/LRAT）と Lean 4 の証明が記録されている。一方、実行ループや validator の制御フロー全体などは、比較検査等で確認していると明記する。[^verification]
+
+| ゲート | 開発元の資料に記載されている検証 |
+| :---- | :---- |
+| 形式証明 | Verification 文書は v0.1.0-preview の 1,640 件、README は 1,648 件と記載。集計対象・版が異なる可能性があるため導入時は固定版で再検証 |
+| 仕様適合テスト | 公式仕様の 63,583 assertion が成功、0 失敗、1,844 skip。skip は合格と数えない |
+| 差分 fuzzing | wasm-smith で生成したモジュールを interpreter、JIT、V8、Wasmtime 等で比較。まれな命令の検出漏れも資料に示されている |
+| sanitizer / mutation | 生成 C へ ASan/UBSan を適用し、意図的に入れた欠陥をテストで検出できるか確認 |
+
+形式証明された定理があるからといって、すべてのホスト・コンパイラ・生成物の性質が証明済みという意味ではない。差分テストの対象範囲、skip の理由、証明している性質と仮定を別々に記録する。
+
+## 試し方
+
+公式 README のビルド、CLI 実行、検証手順に基づく例。実施前にソースを確認し、CleverLang コンパイラ、C ツールチェーン、テスト依存を固定する。
+
+```sh
+git clone https://github.com/cleverlang/clever-wasm.git
+cd clever-wasm
+git checkout 1bd75218b68e431af7dfc4819d8179a9a6f2e429
+
+# 承認済みのツールチェーンを用意してから実行
+bash tools/build_cli.sh
+# 手元の無害な WASI モジュールで確認する
+out/clever-wasm run app.wasm
+
+# 公式の適合テスト
+python3 tests/conformance/run_wasm3_spec.py
+# CLEVER_BIN を検証対象の clever 実行ファイルに設定してから実行
+bash tools/verify_all_proofs.sh
+```
+
+CLI の preopen ディレクトリは必要とされる場合だけ明示する。ホストに与えたファイルやネットワークアクセスを監査し、fuel と別に CPU 時間・メモリ・出力・外部入出力の上限を設ける。上記のスクリプトは実行せず、公開ソースから調査した。[^build][^proof-script][^readme]
+
+## 使いどころと他の選択肢
+
+- Wasm プラグインや Agent の実行基盤について、独立した検証・比較テストの設計を学ぶ
+- ファイルを読み取らない純粋な数値演算から始め、CLI や組み込みの用途で fuel と記憶域の制限を評価する
+- Wasmtime 等で実行している公開の fixture を、別実装の interpreter と照合する。通常の製品検証を置き換えず、追加の互換性検査として扱う
+
+開発元の v0.1.1 ベンチマークには、Apple M5 Max の 152 ワークロードで public steady geometric mean 157.53µs（V8 TurboFan 195.06µs）、AMD EPYC Zen 5 で 212.02µs（V8 TurboFan 270.69µs）と記載する。特定のハードウェア・条件での開発元計測であり、別のワークロードや本番における優位性は未確認。[^benchmark]
+
+## 注意点
+
+Wasm 3.0 に対応するとの記載は、すべての命令が JIT や AOT で動くことを意味しない。例えば複数メモリ・memory64 を使うモジュールでは JIT/AOT が拒否し、インタープリタが利用される場合がある。[^design][^verification] WASI 0.3、ホスト API、OS/CPU ごとの対応範囲も別に確かめる。
+
+現段階は検証手法の参考と小規模 PoC の候補。既存の Wasmtime 等を本番で全面置換する判断は、対象バイナリの互換性、ホストの権限管理、再現可能な証明・テスト、速度・メモリ、修正の運用体制を確認してから行う。
+
+→ [Rust の検査を費用で分ける](layered-rust-quality.mdx)、[配送や再送の設計を TypeScript のモデルで全状態探索する](../../../web-app/(advanced)/(server)/model-check-delivery-with-tla.mdx)、[子プロセスの環境・時間・出力量を縛る](../../../cli/(advanced)/hardened-subprocess.mdx)
+
+[^readme]: clever-wasm README
+[^design]: clever-wasm Design and Verification Architecture
+[^verification]: clever-wasm Verification and Safety
+[^benchmark]: clever-wasm Benchmarks
+[^build]: clever-wasm CLI build script
+[^proof-script]: clever-wasm prove and vacuity check script
+[^header]: clever-wasm generated C header
+[^license]: clever-wasm LICENSE
+[^release]: clever-wasm v0.1.1
