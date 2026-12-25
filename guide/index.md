@@ -85,6 +85,8 @@ UtakataKyosui が個人開発で使っているテクニックを、公開リポ
 * [ドメインロジックを Result 型と注入した時計・ID で純粋に保つ](web/domain-model-result-and-injected-context.mdx) - 失敗を例外ではなく Result で返し、現在時刻と ID の生成を引数で渡して、テストの結果が毎回同じになるドメインモデルを作る。
 * [Chrome 拡張で、分割表示のタブだけ iframe の埋め込み制限を外す](web/extension-split-view-with-session-rules.mdx) - declarativeNetRequest のセッションルールをタブ ID とサブフレームに絞り、普段の閲覧に影響を出さずに 2 つのページを並べる。
 * [OpenAPI を領域ごとの断片で書き、共通部品を足して 1 つに結合する](web/merge-openapi-fragments-by-domain.mdx) - 領域別の YAML を原本にし、認証・ページング・エラー形式を結合スクリプトで足して、コード生成に渡す 1 ファイルを作る。
+* [modern-web-guidance をエージェントに引かせて CSS を書く](web/modern-css-with-modern-web-guidance.mdx) - Google Chrome などのチームが管理する CSS のガイドを検索・取得・照合の順で使わせ、対応ブラウザーの方針をリポジトリに書いて古い書き方とフォールバックの過不足を減らす。
+* [レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ](web/layered-css-with-low-specificity.mdx) - @layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。
 
 ## Cloudflare とサーバーレス運用
 

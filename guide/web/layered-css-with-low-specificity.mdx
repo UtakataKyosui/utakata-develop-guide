@@ -1,0 +1,137 @@
+---
+type: Playbook
+title: "レイヤー・詳細度 0・意味トークンで、上書きしやすい CSS を保つ"
+description: "@layer で優先順位を宣言し、:where() で既定値の詳細度を 0 にして、色は意味トークン、並びはコンテナークエリーで切り替える。Utakata-UI の CSS を例に使う。"
+tags: ["css", "design-system", "cascade-layers", "container-queries"]
+sources:
+  - id: "css-guide"
+    resource: "https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/skills/modern-web-guidance/guides/css/css.md"
+    title: "modern-web-guidance css ガイド"
+  - id: "layers"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/packages/react/src/styles/styles.css#L1-L11"
+    title: "Utakata-UI styles.css（レイヤーの宣言）"
+  - id: "tokens"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/packages/react/src/styles/styles.css#L13-L60"
+    title: "Utakata-UI styles.css（トークン）"
+  - id: "button"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/packages/react/src/styles/styles.css#L63-L83"
+    title: "Utakata-UI styles.css（ボタンの既定の背景）"
+  - id: "item"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/packages/react/src/styles/styles.css#L759-L766"
+    title: "Utakata-UI styles.css（リンクを含む項目のホバー）"
+  - id: "candidate"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/tests/browser/v2-candidate.css#L38-L55"
+    title: "Utakata-UI v2-candidate.css"
+  - id: "size-aware"
+    resource: "https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/skills/modern-web-guidance/guides/css/size-aware-styling.md"
+    title: "modern-web-guidance size-aware-styling ガイド"
+  - id: "support"
+    resource: "https://github.com/UtakataKyosui/Utakata-UI/blob/91d03e95dfaeeb47f5881a396f42d1594978bd1e/design/v2/browser-support.md"
+    title: "Utakata-UI v2 の対応ブラウザーと CSS フォールバック"
+  - id: "reset"
+    resource: "https://github.com/UtakataKyosui/void-portfolio/blob/895dd6aeb07a93f8fa3cc6fbb19d1c1b0cbeec89f3e4c8de519c13cbe7675c46/src/index.css#L106-L109"
+    title: "void-portfolio index.css（全体への指定）"
+generated: { by: "claude-code/claude-opus-5-6", at: "2026-12-25T09:00:00Z" }
+---
+
+## 解決すること
+
+CSS が育つと、上書きのためにセレクターを長くし、それを上書きするためにさらに長くする、という競争が起きる。部品を配布するライブラリでは、利用側のスタイルが勝てなくなる。
+
+modern-web-guidance の `css` ガイドは、BEM の命名で詳細度を管理する代わりに、カスケードレイヤーと `:where()` で優先順位を決めるよう勧めている。[^css-guide] Utakata-UI の CSS は、このガイドとは別に書いたものだが、同じ構成になっている。
+
+## 優先順位を先頭で宣言する
+
+レイヤーの強さは、最初に名前が出てきた順で決まり、後ろほど強い。先頭で並びを宣言しておけば、ファイルの読み込み順が変わっても結果が動かない。Utakata-UI は、土台にしている Lism CSS のレイヤーの間に自分のレイヤーを差し込んでいる。[^layers]
+
+```css
+@layer lism-base,
+  utakata.tokens,
+  utakata.components,
+  lism-block,
+  lism-trait,
+  lism-primitive,
+  lism-custom,
+  lism-utility;
+@import "lism-css/main.css";
+```
+
+部品のスタイルは Lism の初期値に勝ち、Lism のユーティリティには負ける。レイヤーに入れていない利用側の CSS は、通常の宣言ならどのレイヤーにも勝つ。
+
+## 上書きされる前提の既定値は詳細度を 0 にする
+
+同じレイヤーの中では詳細度が効く。広い範囲に当てる既定値は `:where()` に入れ、詳細度を 0 にしておく。Utakata-UI は、ダークモードのボタンの背景をこの形で直している。[^button]
+
+```css
+/* 抜粋。対象のセレクターを一部省略 */
+@supports (color: light-dark(#000, #fff)) {
+  :where(button):where([data-ui-control], [class^="ui-"]) {
+    background-color: light-dark(
+      var(--controls-bgc, var(--base-2)),
+      var(--controls-bgc, color-mix(in srgb, currentcolor 6%, transparent))
+    );
+  }
+}
+```
+
+条件をいくつ足しても詳細度は 0 のままなので、部品の種類ごとの指定は 1 クラスで勝てる。
+
+打ち消しの規則も減らす。`button:hover` を書いてから `button:disabled` で戻すと、順序を入れ替えたときに無効なボタンがホバーで光る。`button:hover:not(:disabled)` と書けば、順序に左右されない。[^css-guide]
+
+## 色は意味の名前で参照する
+
+部品は `#2357c6` を直接書かず、`--ui-color-primary` を参照する。ダークモードでは `:root` のトークンだけを差し替えるので、部品側に分岐が要らない。`color-scheme: light dark` も宣言し、スクロールバーなどブラウザーが描く部分を合わせている。[^tokens]
+
+ガイドは、値そのもの、意味、UI 全般、部品ごとの 4 段の例を示したうえで、規模が小さいほど段を減らすよう書いている。[^css-guide] Utakata-UI のトークンは意味の名前に値を直接入れており、値だけの段を持たない。段を足すのは、同じ値を複数の意味で共有する必要が出てからでよい。
+
+## 親の状態は :has() で受け取る
+
+子の状態に応じて親の見た目を変えるために、JavaScript でクラスを付け外ししない。リンクをホバーしたときに項目全体の背景を変える処理は、CSS だけで済んでいる。`@media (hover: hover)` で囲み、タッチ操作でホバーの色が残るのを避ける。[^item]
+
+```css
+/* 背景色の値を短縮 */
+@media (hover: hover) {
+  .ui-item:has(.ui-item__link:hover) {
+    background: var(--ui-item-hover-background);
+  }
+}
+```
+
+## 並びは置かれた場所の幅で変える
+
+同じ部品でも、本文に置くときとサイドバーに置くときでは使える幅が違う。画面幅のメディアクエリーでは区別できないため、コンテナークエリーを使う。Utakata-UI の v2 の試作では、折り返せる 1 列を条件なしで書き、幅が 24rem 以上のときだけ 2 列にしている。[^candidate]
+
+```css
+/* 抜粋 */
+[data-candidate-row] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container v2-reference (min-width: 24rem) {
+  [data-candidate-row] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+```
+
+測る側の祖先に `container-type: inline-size` が要る。[^size-aware] 付け忘れても 1 列に戻るだけなので、内容は読める。設計文書でも、未対応のブラウザーとコンテナーの指定漏れを同じ基本レイアウトで受けると決めている。[^support]
+
+## 見直しの候補
+
+ガイドと読み比べて見つけた、まだ直していない点を挙げる。
+
+- void-portfolio は `@layer base` の `*` に枠線とアウトラインの色を当てている。[^reset] ガイドは `*` への指定を禁じている。優先度の低いレイヤーや Web Components の側から上書きできなくなるためである。[^css-guide] 枠線を使う要素に絞る案がある
+- 入れ子になる部品の境界は `@scope` で表せる。`:not()` と子孫セレクターの組み合わせは、カードの中にカードがあると意図どおりに働かない。[^css-guide] 公開リポジトリではまだ使っていないので、対応ブラウザーの下限と比べてから試す
+
+ガイドの引き方と対応ブラウザーの方針の書き方は、[modern-web-guidance の記事](modern-css-with-modern-web-guidance.mdx)にまとめた。
+
+[^css-guide]: modern-web-guidance css ガイド
+[^layers]: Utakata-UI styles.css（レイヤーの宣言）
+[^tokens]: Utakata-UI styles.css（トークン）
+[^button]: Utakata-UI styles.css（ボタンの既定の背景）
+[^item]: Utakata-UI styles.css（リンクを含む項目のホバー）
+[^candidate]: Utakata-UI v2-candidate.css
+[^size-aware]: modern-web-guidance size-aware-styling ガイド
+[^support]: Utakata-UI v2 の対応ブラウザーと CSS フォールバック
+[^reset]: void-portfolio index.css（全体への指定）
