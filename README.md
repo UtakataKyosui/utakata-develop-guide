@@ -38,6 +38,12 @@ OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset と�
 
 今後のコース拡充とサンプルの検証単位は [ROADMAP.md](ROADMAP.md) を参照してください。
 
+## サイトのブランド・共有カード
+
+サイト名は **Utakata Develop Guide**。海中観測所と開いた技術書を組み合わせたブランドマークを、ヘッダー・ファビコン（`public/favicon.svg`）・iOS 用アイコン（`public/apple-touch-icon.png`）で共用しています。Blume のライト・ダーク表示は OS 設定に追従します。
+
+`blume.config.ts` でページごとの OGP / X カードを生成します。タイトルと説明は各記事の frontmatter から取得し、1200×630 の PNG をビルド時に出力します（`dist/og/`）。既定の canonical / OGP URL は `https://utakata-develop-guide.utakata.workers.dev` です。実際の Worker URL が異なる場合は、公開前に `SITE_URL=https://<実際のホスト> bun run build` で生成し直してください。
+
 ## 書き方
 
 - frontmatter に `type` を必ず書き、出典を `sources` と本文の脚注で示す
