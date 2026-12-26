@@ -32,7 +32,7 @@ export default defineConfig({
   navigation: {
     sidebar: { display: "group" },
     tabs: [
-      { label: "Docs", path: "/" },
+      { label: "Docs", path: "/", href: "/catalog" },
       { label: "Changelog", path: "/changelog" },
     ],
   },

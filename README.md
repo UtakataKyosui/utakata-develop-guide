@@ -6,7 +6,9 @@
 
 | パス | 内容 |
 | :---- | :---- |
-| `guide/index.md` | 目次と bundle のメタデータ（`okf_version` など） |
+| `guide/index.md` | OKF bundle の入口とメタデータ（`okf_version` など） |
+| `guide/catalog.md` | 全記事の目次（`/catalog`） |
+| `pages/index.astro` | Blume のヘッダーを共用するランディングページ（`/`） |
 | `guide/log.md` | 変更履歴 |
 | `guide/<分類>/*-layout.mdx` | 全体の構成。置き場所、依存の向き、選んだ理由を書く |
 | `guide/<分類>/*.mdx` | 部品になる手法。1 ファイルに 1 つ書く |
@@ -43,7 +45,7 @@ OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset と�
 - 技術名ではなく、何を作るときに読むかで分類を選ぶ
 - 手法の記事は `(basics)` か `(advanced)` に置く。`harness`、`web-app`、`delivery` では、その中の `(ui)` のような分野のフォルダに置く。丸括弧のフォルダ名は URL に出ない
 - 全体の構成の記事は分類の直下に置く
-- 追加したら、分類の `index.md`、記事と同じフォルダの `meta.ts`、`guide/index.md`、`guide/log.md` も更新する
+- 追加したら、分類の `index.md`、記事と同じフォルダの `meta.ts`、`guide/catalog.md`、`guide/log.md` も更新する
 - 非公開リポジトリの名前や中身は書かない
 
 ## 動かす
