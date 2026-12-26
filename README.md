@@ -17,7 +17,7 @@
 | `meta.ts` | サイドバーの見出しと並び順。記事を置く各フォルダに置く |
 | `blume.config.ts` | Blume の設定。OKF の frontmatter キーを宣言している |
 | `public/_headers` | 配信時のレスポンスヘッダー。全 URL に `noindex` を付ける |
-| `wrangler.jsonc` | Cloudflare Workers の設定 |
+| `cloudflare.config.ts` | Cloudflare Workers の型付き配信設定（`cf`） |
 
 OKF v0.3 が concept とみなすのは `.md` だけで、`.mdx` は asset として扱われます。OKF のツールで読むときは、ビルドで `dist/` にできる各ページの `.md` を使ってください。
 
@@ -58,11 +58,20 @@ bun run build    # dist/ に静的ビルド
 
 ## 公開
 
-`dist/` を Cloudflare Workers の静的アセットとして配信します。
+`dist/` を Cloudflare Workers の静的アセットとして、公式 Cloudflare CLI（`cf`）で配信します。`cf` は Node.js 上で動かし、Blume のビルドには Bun を使います。Node.js 24 LTS（または cf がサポートするバージョン）と Bun を用意してください。
 
 ```sh
+bun install --frozen-lockfile
 bun run build
-bunx wrangler deploy
+bunx blume validate
+# 初回のみ：対話的に Cloudflare アカウントを認証
+npx cf auth login
+# 先に設定と成果物を検証（アップロードしない）
+npx cf deploy ./dist --dry-run --no-provision
+# 公開
+npx cf deploy ./dist --no-provision
 ```
+
+`cf` は devDependency でバージョンを固定しています。`cf deploy ./dist` は事前にビルドしたディレクトリを Assets-only Worker として配信します。`cloudflare.config.ts` で Worker 名、末尾スラッシュなしの HTML ルーティング、404 ページを設定しています。アカウントが複数ある場合は意図したアカウントか確認してください。認証情報はリポジトリに保存しません。
 
 検索結果に載せないため、`public/_headers` で全 URL に `X-Robots-Tag: noindex, nofollow` を付けています。`robots.txt` でクロールを禁止すると、クローラーがこのヘッダーを読めなくなるので禁止しません。`public/_headers` を置くと Blume は `_headers` を生成しないため、Blume を更新したら生成されるルールとの差分を確かめてください。
