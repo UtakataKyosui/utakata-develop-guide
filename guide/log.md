@@ -1,6 +1,7 @@
 # 変更履歴
 
 ## 2026-12-26
+* **Update**: サイトのトップをランディングページに変更し、[全記事の目次](catalog.md) を独立したページにした。
 * **Creation**: [mold で Rust のリンク工程を高速化する](delivery/(advanced)/(release)/speed-up-rust-linking-with-mold.mdx) を追加した。
 * **Creation**: [Forge で Rust のコード生成とワークツリー間ビルドキャッシュを検討する](delivery/(advanced)/(release)/speed-up-rust-builds-with-forge.mdx) を追加した。
 * **Creation**: [anyfiles と Magika でファイル内容を識別し、安全な処理境界を設ける](web-app/(advanced)/(server)/validate-file-content-with-anyfiles-magika.mdx) を追加した。
